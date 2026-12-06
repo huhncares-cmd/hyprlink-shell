@@ -1,0 +1,63 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import Quickshell.Bluetooth
+import qs
+import qs.ui
+
+ColumnLayout {
+    id: root
+    spacing: 10
+    readonly property bool wantsKeyboard: false
+    readonly property var adapter: Bluetooth.defaultAdapter
+
+    Component.onCompleted: if (adapter && adapter.enabled) adapter.discovering = true
+    Component.onDestruction: if (adapter && adapter.enabled) adapter.discovering = false
+
+    SectionHeader {
+        Layout.fillWidth: true
+        title: "Bluetooth"
+        icon: "󰂯"
+        IconButton {
+            visible: root.adapter && root.adapter.enabled
+            icon: root.adapter && root.adapter.discovering ? "󰑓" : "󰑐"
+            active: root.adapter && root.adapter.discovering
+            onClicked: root.adapter.discovering = !root.adapter.discovering
+        }
+        Toggle {
+            checked: root.adapter ? root.adapter.enabled : false
+            onToggled: (v) => { if (root.adapter) root.adapter.enabled = v; }
+        }
+    }
+
+    ScrollArea {
+        Layout.fillWidth: true
+        maxHeight: 340
+
+        Repeater {
+            model: Bluetooth.devices.values
+                .filter(d => (d.name || d.deviceName || "").trim().length > 0)
+                .sort((a, b) => (b.connected - a.connected) || (b.paired - a.paired) || (a.name || "").localeCompare(b.name || ""))
+
+            delegate: ListItem {
+                required property var modelData
+                Layout.fillWidth: true
+                icon: modelData.connected ? "󰂱" : "󰂯"
+                title: modelData.name || modelData.deviceName
+                subtitle: (modelData.connected ? "Connected" : modelData.paired ? "Paired" : "")
+                    + (modelData.batteryAvailable && modelData.battery > 0 ? " · " + Math.round(modelData.battery * 100) + " %" : "")
+                selected: modelData.connected
+                onClicked: {
+                    if (modelData.connected) {
+                        modelData.disconnect();
+                    } else if (modelData.paired) {
+                        modelData.connect();
+                    } else {
+                        modelData.trusted = true;
+                        modelData.pair();
+                    }
+                }
+            }
+        }
+    }
+}

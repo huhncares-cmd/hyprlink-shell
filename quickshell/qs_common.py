@@ -1,0 +1,180 @@
+"""Shared paths and helpers for the Quickshell Python backends.
+
+Secrets and persistent state live outside the dotfiles repository:
+  DATA_DIR    ~/.local/share/quickshell-ai         (0700) configs, tokens, keys, chat sessions
+  RUNTIME_DIR $XDG_RUNTIME_DIR/quickshell-ai        (0700) live state, caches, clipboard history
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+HOME = Path.home()
+SCRIPT_DIR = Path(__file__).resolve().parent
+DATA_DIR = HOME / ".local" / "share" / "quickshell-ai"
+RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "quickshell-ai"
+
+PALETTE_PATH = SCRIPT_DIR / "palette.json"
+
+DEFAULT_PALETTE = {
+    "mode": "default",
+    "bgBase": "#101216",
+    "bgSurface": "#191d24",
+    "bgElevated": "#222731",
+    "bgHover": "#2b3240",
+    "bgActive": "#343c4d",
+    "borderSubtle": "#2b3240",
+    "borderFocus": "#414b5f",
+    "textPrimary": "#f2f4f8",
+    "textSecondary": "#c4cad6",
+    "textMuted": "#858e9e",
+    "accent": "#7aa2f7",
+    "accentSoft": "#233252",
+    "accentCyan": "#7dcfff",
+    "success": "#73daca",
+    "warning": "#e0af68",
+    "danger": "#f7768e",
+}
+
+
+def private_dir(path: Path) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
+    return path
+
+
+def data_path(name: str) -> Path:
+    return private_dir(DATA_DIR) / name
+
+
+def runtime_path(name: str) -> Path:
+    return private_dir(RUNTIME_DIR) / name
+
+
+def read_json(path: Path, default=None):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path: Path, data, indent: int | None = None) -> None:
+    """Atomically writes JSON with mode 0600 (replaces symlinks instead of following them)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=indent)
+    os.replace(tmp, path)
+
+
+def write_text(path: Path, text: str, mode: int = 0o644) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
+def load_palette() -> dict:
+    palette = dict(DEFAULT_PALETTE)
+    loaded = read_json(PALETTE_PATH, {})
+    if isinstance(loaded, dict):
+        palette.update({k: v.strip() for k, v in loaded.items() if isinstance(v, str) and v.strip()})
+    return palette
+
+
+def wayland_env() -> dict[str, str]:
+    """Environment for desktop tools when started outside the session (e.g. by the bridge daemon)."""
+    env = dict(os.environ)
+    runtime = env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus")
+    if not env.get("WAYLAND_DISPLAY"):
+        socks = sorted(p.name for p in Path(runtime).glob("wayland-*") if not p.name.endswith(".lock"))
+        env["WAYLAND_DISPLAY"] = socks[0] if socks else "wayland-1"
+    if not env.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        dirs = sorted((d for d in (Path(runtime) / "hypr").glob("*") if d.is_dir()), key=lambda d: d.stat().st_mtime)
+        if dirs:
+            env["HYPRLAND_INSTANCE_SIGNATURE"] = dirs[-1].name
+    return env
+
+
+def run(cmd: list[str], timeout: float = 3.0, **kwargs) -> subprocess.CompletedProcess | None:
+    """Runs a desktop command with the Wayland environment; returns None if it failed to start."""
+    if not shutil.which(cmd[0]):
+        return None
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=wayland_env(), **kwargs)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def hypr_dispatch(lua_expr: str) -> bool:
+    """Runs a Hyprland (>= 0.55, Lua config) dispatcher such as 'hl.dsp.focus({ workspace = 2 })'."""
+    res = run(["hyprctl", "dispatch", lua_expr])
+    return bool(res and res.stdout.strip() == "ok")
+
+
+def hypr_json(what: str):
+    res = run(["hyprctl", "-j", what])
+    try:
+        return json.loads(res.stdout) if res and res.returncode == 0 else None
+    except ValueError:
+        return None
+
+
+def notify(title: str, body: str = "") -> None:
+    if shutil.which("notify-send"):
+        subprocess.Popen(
+            ["notify-send", "-a", "HyprLink", title[:80], body[:240]],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=wayland_env(),
+        )
+
+
+# ---------------------------------------------------------------------------
+# One-time migration of secrets/state that used to live in the repo or /tmp
+# ---------------------------------------------------------------------------
+_LEGACY_FILES = {
+    "ai-config.json": "ai-config.json",
+    "openai-oauth.json": "openai-oauth.json",
+    "calendar-config.json": "calendar-config.json",
+    "google-oauth-client.json": "google-oauth-client.json",
+    "mobile-config.json": "mobile-config.json",
+    "shell-audit.log": "shell-audit.log",
+}
+
+
+def migrate_legacy_files() -> None:
+    private_dir(DATA_DIR)
+    for old_name, new_name in _LEGACY_FILES.items():
+        src, dst = SCRIPT_DIR / old_name, DATA_DIR / new_name
+        if src.is_file() and not src.is_symlink() and not dst.exists():
+            shutil.move(str(src), str(dst))
+            os.chmod(dst, 0o644 if dst.suffix == ".pub" else 0o600)
+    # Files that used to sit in world-writable /tmp are never trusted, only removed.
+    for stale in (
+        Path("/tmp/qs-shell-session.json"),
+        Path(f"/tmp/qs-wl-paste-{os.getuid()}"),
+        Path(f"/tmp/qs-clipboard-history-{os.getuid()}.json"),
+        Path(f"/tmp/qs-phone-state-{os.getuid()}.json"),
+        Path("/tmp/qs-ai-models-cache.json"),
+        Path("/tmp/qs-ai-screen.jpg"),
+        Path("/tmp/qs-ai-live.json"),
+        Path("/tmp/qs-mobile-bridge.pid"),
+        Path("/tmp/qs-calendar-cache.json"),
+    ):
+        try:
+            if stale.exists() and stale.lstat().st_uid == os.getuid():
+                stale.unlink()
+        except OSError:
+            pass

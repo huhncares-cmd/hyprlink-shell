@@ -1,0 +1,20 @@
+{
+  "data_dir": "$HOME/.local/share/quickshell-ai",
+  "runtime_dir": "$XDG_RUNTIME_DIR/quickshell-ai",
+  "hyprland_mode": "lua",
+  "tray_icon": false,
+  "ai_enabled": true,
+  "ai_agent": "$HOME/.config/quickshell/ai-agent.py",
+  "calendar_agent": "$HOME/.config/quickshell/calendar-agent.py",
+  "palette_path": "$HOME/.config/quickshell/palette.json",
+  "theme_toggle": ["python3", "$HOME/.config/quickshell/theme-sync.py", "toggle"],
+  "pair_ui_cmd": ["qs", "ipc", "call", "shell", "openPopup", "power"],
+  "clipboard_get_cmd": ["qs", "ipc", "call", "shell", "getClipboard"],
+  "clipboard_set_cmd": ["qs", "ipc", "call", "shell", "setClipboard"],
+  "desktop_actions": {
+    "toggle_ai": ["qs", "ipc", "call", "shell", "toggleAiSidebar"],
+    "toggle_calendar": ["qs", "ipc", "call", "shell", "toggleCalendar"],
+    "toggle_wallpaper": ["qs", "ipc", "call", "shell", "toggleWallpaper"],
+    "reload_bar": ["sh", "-c", "pkill -x quickshell; setsid -f quickshell >/dev/null 2>&1"]
+  }
+}

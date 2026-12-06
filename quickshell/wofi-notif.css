@@ -1,0 +1,55 @@
+/* Minimal Graphite Dark context menu styling for mako / HyprLink notification actions */
+window {
+    margin: 0;
+    padding: 0;
+    border: 1px solid #2a303c;
+    border-radius: 10px;
+    background-color: rgba(17, 19, 24, 0.96);
+    font-family: "Adwaita Sans", sans-serif;
+    font-size: 13px;
+}
+
+#input {
+    margin: 8px;
+    padding: 8px 12px;
+    border: 1px solid #2e3545;
+    border-radius: 8px;
+    background-color: #181c23;
+    color: #e6e9ef;
+    caret-color: #7aa2f7;
+}
+
+#outer-box {
+    margin: 0;
+    padding: 6px;
+    background-color: transparent;
+}
+
+#inner-box {
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+}
+
+#scroll {
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+#entry {
+    padding: 8px 12px;
+    margin: 1px 0;
+    border-radius: 7px;
+    color: #d0d6e2;
+    background-color: transparent;
+}
+
+#entry:selected {
+    background-color: rgba(122, 162, 247, 0.20);
+    color: #f4f6fa;
+}
+
+#text {
+    margin: 0 2px;
+}

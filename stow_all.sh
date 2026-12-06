@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Symlink all dotfile packages (or only the packages passed as arguments) into ~/.config/<pkg>.
+# Example:
+#   ./stow_all.sh                    # stow every package
+#   ./stow_all.sh quickshell hyprlink # stow only the Quickshell bar + HyprLink config
+set -euo pipefail
+
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_DEST="${XDG_CONFIG_HOME:-$HOME/.config}"
+
+if ! command -v stow &>/dev/null; then
+    echo "Installing GNU Stow..."
+    sudo pacman -S --noconfirm stow
+fi
+
+mkdir -p "$CONFIG_DEST"
+
+# Remove stale symlinks left behind by older layouts
+for entry in "$CONFIG_DEST"/*; do
+    if [[ -L "$entry" && ! -e "$entry" ]]; then
+        echo "Removing stale symlink: $entry"
+        rm -f "$entry"
+    fi
+done
+
+# Clean up stale wireplumber links if previously folded
+if [[ -d "$CONFIG_DEST/wireplumber" && ! -L "$CONFIG_DEST/wireplumber" ]]; then
+    find "$CONFIG_DEST/wireplumber" -type l ! -exec test -e {} \; -delete
+    rmdir --ignore-fail-on-non-empty "$CONFIG_DEST/wireplumber/wireplumber.conf.d" "$CONFIG_DEST/wireplumber" 2>/dev/null || true
+fi
+
+cd "$DOTFILES_DIR"
+
+PACKAGES=()
+if [[ $# -gt 0 ]]; then
+    for arg in "$@"; do
+        pkg="${arg%/}"
+        if [[ ! -d "$DOTFILES_DIR/$pkg" ]]; then
+            echo "Error: package directory '$pkg' not found in $DOTFILES_DIR" >&2
+            exit 1
+        fi
+        PACKAGES+=("$pkg")
+    done
+else
+    for dir in */; do
+        pkg="${dir%/}"
+        [[ "$pkg" == .* ]] && continue
+        # Non-config directories (package lists and README assets)
+        [[ "$pkg" == packages || "$pkg" == assets ]] && continue
+        PACKAGES+=("$pkg")
+    done
+fi
+
+for pkg in "${PACKAGES[@]}"; do
+    target="$CONFIG_DEST/$pkg"
+    mkdir -p "$target"
+    echo "Stowing $pkg -> $target"
+    stow --restow --no-folding --ignore="__pycache__" --dir="$DOTFILES_DIR" --target="$target" "$pkg"
+done
+
+echo "Done: linked ${#PACKAGES[@]} package(s) into $CONFIG_DEST."
