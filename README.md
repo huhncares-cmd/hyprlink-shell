@@ -11,7 +11,7 @@
 Modular Quickshell top bar, native Freedesktop notification daemon, workspace snapshot manager, docked AI Assistant sidebar, and seamless [`hyprlink-desktop`](https://github.com/huhncares-cmd/hyprlink-desktop) + [`HyprLink`](https://github.com/huhncares-cmd/hyprlink) Android integration — without forcing a full dotfiles takeover.
 
 > [!IMPORTANT]
-> **Dependency notice:** This bar depends on [`hyprlink-desktop`](https://github.com/huhncares-cmd/hyprlink-desktop) (`yay -S hyprlink-desktop` or install from source via `makepkg -si`) for phone controls, inline notification replies, shared clipboard, and wallpaper palette sync. Enable `hyprlink.service` before starting Quickshell.
+> **Dependency notice:** This bar depends on [`hyprlink-desktop`](https://github.com/huhncares-cmd/hyprlink-desktop) (install on Arch Linux via `makepkg -si`) for phone controls, inline notification replies, shared clipboard, and wallpaper palette sync. Enable `hyprlink.service` before starting Quickshell.
 
 ## Preview
 
@@ -100,3 +100,7 @@ hl.window_rule({
     size   = { 900, 620 },
 })
 ```
+
+## License
+
+[GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE)
