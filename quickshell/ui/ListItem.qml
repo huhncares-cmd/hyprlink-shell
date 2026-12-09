@@ -7,6 +7,7 @@ Rectangle {
     id: item
     property string icon: ""
     property color iconColor: selected ? Theme.accent : Theme.textSecondary
+    property string thumbnail: ""
     property string title: ""
     property string subtitle: ""
     property bool selected: false
@@ -16,7 +17,7 @@ Rectangle {
     signal clicked()
     signal rightClicked()
 
-    implicitHeight: subtitle !== "" ? 44 : 34
+    implicitHeight: (subtitle !== "" || thumbnail !== "") ? 44 : 34
     radius: Theme.radiusSmall
     color: selected ? Theme.alpha(Theme.accent, 0.13) : (ma.containsMouse && interactive ? Theme.bgSurface : "transparent")
     Behavior on color { ColorAnimation { duration: 120 } }
@@ -44,8 +45,31 @@ Rectangle {
         anchors { fill: parent; leftMargin: 10; rightMargin: 8 }
         spacing: 10
 
+        Rectangle {
+            visible: item.thumbnail !== "" && thumbImg.status === Image.Ready
+            Layout.preferredWidth: 30
+            Layout.preferredHeight: 30
+            Layout.alignment: Qt.AlignVCenter
+            radius: 6
+            color: Theme.bgSurface
+            border.width: 1
+            border.color: Theme.border
+            clip: true
+
+            Image {
+                id: thumbImg
+                anchors.fill: parent
+                source: item.thumbnail
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: true
+                smooth: true
+                sourceSize: Qt.size(60, 60)
+            }
+        }
+
         Icon {
-            visible: item.icon !== ""
+            visible: item.icon !== "" && !(item.thumbnail !== "" && thumbImg.status === Image.Ready)
             icon: item.icon
             color: item.iconColor
             Layout.preferredWidth: 18

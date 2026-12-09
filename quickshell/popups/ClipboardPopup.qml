@@ -41,11 +41,17 @@ ColumnLayout {
                 id: entry
                 required property var modelData
                 Layout.fillWidth: true
-                title: (modelData.text || "").replace(/\s+/g, " ")
-                icon: modelData.pinned ? "󰐃" : ""
-                iconColor: Theme.accent
+                title: (modelData.filename || modelData.text || "").replace(/\s+/g, " ")
+                subtitle: (modelData.kind === "image" || modelData.kind === "file")
+                    ? ((modelData.kind === "image" ? "Image" : "File") + (modelData.time ? " · " + modelData.time : ""))
+                    : ""
+                thumbnail: (modelData.kind === "image" && modelData.path) ? ("file://" + modelData.path) : ""
+                icon: modelData.pinned ? "󰐃" : (modelData.kind === "image" ? "󰋩" : (modelData.kind === "file" ? "󰈔" : ""))
+                iconColor: modelData.pinned ? Theme.accent : Theme.textSecondary
                 onClicked: {
-                    Quickshell.clipboardText = modelData.text;
+                    if (modelData.kind !== "image" && modelData.kind !== "file") {
+                        Quickshell.clipboardText = modelData.text;
+                    }
                     cmd.exec(Theme.bridge(["--clipboard-select", modelData.id]));
                     Theme.closePopup();
                 }
