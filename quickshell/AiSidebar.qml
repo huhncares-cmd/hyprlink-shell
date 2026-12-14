@@ -37,6 +37,7 @@ PanelWindow {
     property string sessionId: ""
     property string sessionTitle: "New Chat"
     property string liveStatus: ""
+    property var pendingConfirm: null
     property string panel: ""            // "", "sessions", "settings", "models"
     property bool renaming: false
     readonly property string provider: config.provider || "openai_oauth"
@@ -64,6 +65,7 @@ PanelWindow {
             sessionTitle = d.session.title || "New Chat";
         }
         if (d.live_status !== undefined) liveStatus = d.live_status || "";
+        if (d.pending_confirmation !== undefined) pendingConfirm = d.pending_confirmation || null;
         const foreign = !!d.session_id && d.session_id !== sessionId;
         const history = Theme.list(d.history);
         if (history && !foreign) syncHistory(history);
@@ -102,6 +104,12 @@ PanelWindow {
         config = Object.assign({}, config, patch);
         saveConfig(patch);
     }
+    function confirmCommand(approved: bool) {
+        if (!pendingConfirm) return;
+        const p = pendingConfirm;
+        pendingConfirm = null;
+        confirmCmd.exec(Theme.agent(["--confirm", p.id, p.sha256, approved ? "approve" : "reject"]));
+    }
     function refreshModels() {
         modelsCmd.exec(Theme.agent(["--fetch-models"]));
     }
@@ -130,6 +138,7 @@ PanelWindow {
     JsonCommand { id: actionCmd; onResult: (d) => sidebar.applyState(d) }
     JsonCommand { id: modelsCmd; onResult: (d) => sidebar.applyState(d) }
     JsonCommand { id: oauthCmd; onResult: (d) => sidebar.applyState(d) }
+    JsonCommand { id: confirmCmd }
     property bool voiceRecording: false
     property bool voiceTranscribing: false
     JsonCommand {
@@ -167,6 +176,7 @@ PanelWindow {
         stdout: StdioCollector {
             onStreamFinished: {
                 sidebar.liveStatus = "";
+                sidebar.pendingConfirm = null;
                 try { sidebar.applyState(JSON.parse(text)); } catch (e) {}
             }
         }
@@ -423,6 +433,60 @@ PanelWindow {
                 }
             }
 
+            // ---- mandatory shell command confirmation -----------------------
+            Rectangle {
+                visible: sidebar.pendingConfirm !== null && sidebar.panel !== "settings" && sidebar.panel !== "sessions"
+                Layout.fillWidth: true
+                implicitHeight: confirmCol.implicitHeight + 20
+                radius: Theme.radiusMedium
+                color: Theme.alpha(Theme.warning, 0.12)
+                border.width: 1
+                border.color: Theme.alpha(Theme.warning, 0.55)
+
+                ColumnLayout {
+                    id: confirmCol
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Icon { icon: "󰆍"; size: 14; color: Theme.warning }
+                        UiText {
+                            Layout.fillWidth: true
+                            text: "Confirm · " + ((sidebar.pendingConfirm && sidebar.pendingConfirm.description) ? sidebar.pendingConfirm.description : "Shell Command")
+                            strong: true
+                            small: true
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: confirmCmdTxt.implicitHeight + 12
+                        radius: Theme.radiusSmall
+                        color: Theme.bgBase
+                        border.width: 1
+                        border.color: Theme.borderSubtle
+                        UiText {
+                            id: confirmCmdTxt
+                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 6 }
+                            text: "$ " + ((sidebar.pendingConfirm && sidebar.pendingConfirm.command) ? sidebar.pendingConfirm.command : "")
+                            mono: true
+                            small: true
+                            wrapMode: Text.WrapAnywhere
+                            elide: Text.ElideNone
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Button { Layout.fillWidth: true; text: "Reject"; icon: "󰅖"; onClicked: sidebar.confirmCommand(false) }
+                        Button { Layout.fillWidth: true; text: "Run"; icon: "󰄬"; primary: true; onClicked: sidebar.confirmCommand(true) }
+                    }
+                }
+            }
+
             // ---- composer ---------------------------------------------------
             Rectangle {
                 visible: sidebar.panel !== "settings" && sidebar.panel !== "sessions"
@@ -481,9 +545,10 @@ PanelWindow {
 
                     Repeater {
                         model: [
-                            { key: "screen_context", icon: "󰹑", label: "Context" },
-                            { key: "attach_screenshot", icon: "󰄀", label: "Screen" },
-                            { key: "system_actions", icon: "󰆍", label: "Shell" }
+                            { key: "screen_context", icon: "󰹑", label: "Ctx" },
+                            { key: "attach_screenshot", icon: "󰄀", label: "Scr" },
+                            { key: "system_actions", icon: "󰆍", label: "Shell" },
+                            { key: "memory_writes", icon: "󰠮", label: "Mem" }
                         ]
                         delegate: OptionChip {
                             required property var modelData

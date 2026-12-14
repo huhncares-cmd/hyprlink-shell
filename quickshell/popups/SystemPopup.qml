@@ -270,7 +270,16 @@ ColumnLayout {
             title: "Phone"
             icon: "󰄜"
             tint: root.link.running ? Theme.accent : Theme.textMuted
-            subtitle: root.phone.bridge === undefined ? "Loading status…" : root.link.running ? "Bridge active" : "Bridge off"
+            subtitle: root.phone.bridge === undefined ? "Loading status…" : root.link.running ? ("Bridge active" + (root.link.version ? " · v" + root.link.version : "")) : "Bridge off"
+            IconButton {
+                size: 26
+                iconSize: 13
+                icon: "󰒓"
+                onClicked: {
+                    Theme.closePopup();
+                    Quickshell.execDetached(Theme.bridge(["gui"]));
+                }
+            }
             Toggle {
                 checked: !!root.link.running
                 onToggled: phoneCmd.exec(["sh", "-c", "HL=\"$(command -v hyprlink || echo \"$HOME/.local/bin/hyprlink\")\"; \"$HL\" --toggle >/dev/null; \"$HL\" --phone-status"])
@@ -278,13 +287,15 @@ ColumnLayout {
         }
 
         ListItem {
+            visible: root.devices.length > 0 || root.phone.adb_connected === true
             Layout.fillWidth: true
             interactive: false
             icon: root.phone.connected ? "󰄜" : "󰥐"
-            iconColor: root.phone.connected ? Theme.accent : Theme.textMuted
-            title: root.phone.name ?? "Smartphone"
+            iconColor: root.devices.length === 0 ? Theme.warning : (root.phone.connected ? Theme.accent : Theme.textMuted)
+            title: root.phone.name || "Smartphone"
             subtitle: {
                 if (root.phone.bridge === undefined) return "";
+                if (root.devices.length === 0 && root.phone.adb_connected === true) return "ADB only · Pairing required";
                 if (!root.phone.connected) return "Not connected";
                 const parts = [root.phone.connection_type];
                 if (root.phone.ip) parts.push(root.phone.ip);
@@ -297,6 +308,29 @@ ColumnLayout {
                 text: (root.phone.charging ? "󰂄 " : "") + root.phone.battery + "%"
                 mono: true
                 muted: true
+            }
+        }
+
+        // ---- unpaired compact prompt (no ghost device / no dead buttons) ----
+        RowLayout {
+            visible: root.devices.length === 0 && root.phone.adb_connected !== true && root.pairRequests.length === 0
+            Layout.fillWidth: true
+            spacing: 8
+            UiText {
+                Layout.fillWidth: true
+                text: "No phone paired"
+                muted: true
+                small: true
+            }
+            Button {
+                text: "Pair Phone"
+                icon: "󰐲"
+                primary: true
+                implicitHeight: 28
+                onClicked: {
+                    Theme.closePopup();
+                    Quickshell.execDetached(Theme.bridge(["gui"]));
+                }
             }
         }
 
@@ -402,12 +436,14 @@ ColumnLayout {
         }
 
         RowLayout {
+            visible: root.devices.length > 0
             Layout.fillWidth: true
             spacing: 4
             Button { Layout.fillWidth: true; text: "Clipboard"; icon: "󰅍"; onClicked: pairCmd.exec(Theme.bridge(["--phone-send-clipboard"])) }
             Button { Layout.fillWidth: true; text: "Send File"; icon: "󰈙"; onClicked: pairCmd.exec(Theme.bridge(["--phone-share-file"])) }
         }
         RowLayout {
+            visible: root.devices.length > 0 || root.phone.adb_connected === true
             Layout.fillWidth: true
             spacing: 4
             Button {
@@ -416,7 +452,24 @@ ColumnLayout {
                 icon: "󰹑"
                 onClicked: pairCmd.exec(Theme.bridge(["--phone-scrcpy"]))
             }
-            Button { Layout.fillWidth: true; text: "Ring"; icon: "󰂞"; onClicked: pairCmd.exec(Theme.bridge(["--phone-ping"])) }
+            Button {
+                visible: root.devices.length > 0
+                Layout.fillWidth: true
+                text: "Ring"
+                icon: "󰂞"
+                onClicked: pairCmd.exec(Theme.bridge(["--phone-ping"]))
+            }
+            Button {
+                visible: root.devices.length === 0
+                Layout.fillWidth: true
+                text: "Pair Phone"
+                icon: "󰐲"
+                primary: true
+                onClicked: {
+                    Theme.closePopup();
+                    Quickshell.execDetached(Theme.bridge(["gui"]));
+                }
+            }
         }
 
         // ---- inline Wireless ADB pairing (opened if ADB isn't connected) ----
