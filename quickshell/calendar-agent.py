@@ -10,9 +10,12 @@ Supports:
 from __future__ import annotations
 
 import argparse
+import base64
 import concurrent.futures
 import datetime as dt
 import hashlib
+import hmac
+import html
 import http.server
 import json
 import os
@@ -86,6 +89,9 @@ def pick_next_color(accounts: list) -> str:
 # ---------------------------------------------------------------------------
 # Google OAuth2 Multi-Account Support (Calendar API v3)
 # ---------------------------------------------------------------------------
+_MAX_HTTP_BYTES = 5 * 1024 * 1024
+
+
 def _post_form_json(url: str, fields: dict[str, str], timeout: int = 15) -> dict:
     req = urllib.request.Request(
         url,
@@ -94,13 +100,13 @@ def _post_form_json(url: str, fields: dict[str, str], timeout: int = 15) -> dict
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        return json.loads(resp.read(_MAX_HTTP_BYTES).decode("utf-8"))
 
 
 def _get_json(url: str, headers: dict[str, str], timeout: int = 15) -> dict:
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        return json.loads(resp.read(_MAX_HTTP_BYTES).decode("utf-8"))
 
 
 def _refresh_google_access_token(account: dict, oauth_client: dict) -> str:
@@ -181,7 +187,8 @@ def fetch_google_oauth_events(account: dict, oauth_client: dict, win_start: dt.d
             location = (item.get("location") or "").strip()
             desc = (item.get("description") or "").strip()
             meet_match = ics.MEET_LINK_RE.search(f"{location} {desc}")
-            link = item.get("hangoutLink") or (meet_match.group(0) if meet_match else "") or item.get("htmlLink") or ""
+            raw_link = item.get("hangoutLink") or (meet_match.group(0) if meet_match else "") or item.get("htmlLink") or ""
+            link = ics.sanitize_event_url(raw_link)
             events.extend(
                 ics.split_multiday_occurrence(
                     uid=item.get("id", secrets.token_hex(6)),
@@ -198,32 +205,62 @@ def fetch_google_oauth_events(account: dict, oauth_client: dict, win_start: dt.d
     return events
 
 
-def _oauth_wait_for_code(client_id: str) -> tuple[str | None, str | None, str]:
-    state_token = secrets.token_urlsafe(16)
-    result_box: dict[str, str | None] = {"code": None, "error": None}
+def _pkce_pair() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(64)
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+    return verifier, challenge
+
+
+def _oauth_wait_for_code(client_id: str) -> tuple[str | None, str | None, str, str]:
+    state_token = secrets.token_urlsafe(24)
+    code_verifier, code_challenge = _pkce_pair()
+    result_box: dict[str, str | None] = {"code": None, "error": None, "done": None}
 
     class CallbackHandler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
 
         def do_GET(self):
-            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            if qs.get("state", [""])[0] != state_token:
+            parsed = urllib.parse.urlparse(self.path)
+            if parsed.path not in ("", "/"):
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            got_state = qs.get("state", [""])[0]
+            if not got_state or not hmac.compare_digest(got_state, state_token):
                 result_box["error"] = "OAuth state mismatch"
+                ok = False
+                msg = "Sign-in rejected (state mismatch)."
             elif "error" in qs:
                 result_box["error"] = qs["error"][0]
+                ok = False
+                msg = f"Sign-in failed: {html.escape(str(result_box['error']))}"
             elif "code" in qs:
                 result_box["code"] = qs["code"][0]
+                ok = True
+                msg = "You can close this tab and return to Quickshell."
+            else:
+                result_box["error"] = "Missing OAuth authorization code"
+                ok = False
+                msg = "Sign-in incomplete (missing authorization code)."
+            result_box["done"] = "1"
 
+            heading = "✓ Google Calendar Connected" if ok else "✕ Google Calendar Sign-In Failed"
+            color = "#73daca" if ok else "#f7768e"
             body = (
                 "<html><body style='font-family:sans-serif;background:#101216;color:#f2f4f8;"
                 "display:flex;align-items:center;justify-content:center;height:100vh;margin:0'>"
                 "<div style='background:#191d24;padding:28px 36px;border-radius:14px;border:1px solid #2b3240'>"
-                "<h2 style='margin-top:0;color:#73daca'>✓ Google Calendar Connected</h2>"
-                "<p>You can close this tab and return to Quickshell.</p></div></body></html>"
+                f"<h2 style='margin-top:0;color:{color}'>{heading}</h2>"
+                f"<p>{msg}</p></div></body></html>"
             ).encode("utf-8")
-            self.send_response(200)
+            self.send_response(200 if ok else 400)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -238,12 +275,18 @@ def _oauth_wait_for_code(client_id: str) -> tuple[str | None, str | None, str]:
         "access_type": "offline",
         "prompt": "consent select_account",
         "state": state_token,
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
     }
     subprocess.Popen(["xdg-open", f"{GOOGLE_AUTH_URL}?{urllib.parse.urlencode(auth_params)}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    server.timeout = 180
-    server.handle_request()
-    server.server_close()
-    return result_box["code"], result_box["error"], redirect_uri
+    deadline = time.monotonic() + 180.0
+    try:
+        while result_box["done"] is None and time.monotonic() < deadline:
+            server.timeout = max(0.5, min(5.0, deadline - time.monotonic()))
+            server.handle_request()
+    finally:
+        server.server_close()
+    return result_box["code"], result_box["error"], redirect_uri, code_verifier
 
 
 def run_google_oauth_login() -> dict:
@@ -261,7 +304,7 @@ def run_google_oauth_login() -> dict:
             ),
         }
 
-    code, err, redirect_uri = _oauth_wait_for_code(client_id)
+    code, err, redirect_uri, code_verifier = _oauth_wait_for_code(client_id)
     if err or not code:
         return {"ok": False, "error": err or "OAuth sign-in timed out."}
 
@@ -272,6 +315,7 @@ def run_google_oauth_login() -> dict:
             "client_id": client_id,
             "client_secret": client_secret,
             "redirect_uri": redirect_uri,
+            "code_verifier": code_verifier,
             "grant_type": "authorization_code",
         },
     )
@@ -316,14 +360,14 @@ def _fetch_ical_url_or_path(url_or_path: str) -> str:
     source = url_or_path.strip()
     if source.startswith("webcal://"):
         source = "https://" + source[len("webcal://"):]
-    if source.startswith(("http://", "https://")):
-        req = urllib.request.Request(source, headers={"User-Agent": "Quickshell-Calendar/1.0"})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return resp.read().decode("utf-8", errors="replace")
-    path = Path(source).expanduser()
-    if path.exists():
-        return path.read_text(encoding="utf-8", errors="replace")
-    raise FileNotFoundError(f"Calendar source not found: {source}")
+    if not source.startswith("https://"):
+        raise ValueError("Calendar URL must use https:// (or webcal://)")
+    req = urllib.request.Request(source, headers={"User-Agent": "Quickshell-Calendar/1.0"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        raw = resp.read(_MAX_HTTP_BYTES + 1)
+        if len(raw) > _MAX_HTTP_BYTES:
+            raise ValueError("Calendar feed exceeds 5 MiB limit")
+        return raw.decode("utf-8", errors="replace")
 
 
 def _fetch_single_account(account: dict, oauth_client: dict, win_start: dt.datetime, win_end: dt.datetime) -> tuple[list[dict], str | None]:
@@ -455,15 +499,24 @@ def _cmd_update_account(cfg: dict, target_id: str, action: str) -> dict:
     return sync_all_accounts(True)
 
 
+def _read_secret_json_arg(arg_val: str) -> dict:
+    """Reads JSON from HYPRLINK_PAYLOAD env / stdin when arg is '-', popping env immediately."""
+    env_payload = os.environ.pop("HYPRLINK_PAYLOAD", None)
+    if arg_val == "-":
+        raw = env_payload if env_payload is not None else sys.stdin.read()
+        return json.loads(raw or "{}")
+    return json.loads(arg_val)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Quickshell Multi-Account Google Calendar Agent")
     parser.add_argument("--status", action="store_true", help="Return cached or live calendar state as JSON")
     parser.add_argument("--sync", action="store_true", help="Force network sync across all accounts")
-    parser.add_argument("--add-ical", type=str, help="JSON {'label': '...', 'url': '...', 'color': '...'}")
+    parser.add_argument("--add-ical", type=str, help="JSON or '-' (stdin/env) {'label': '...', 'url': '...', 'color': '...'}")
     parser.add_argument("--remove-account", type=str, help="Account ID to remove")
     parser.add_argument("--toggle-account", type=str, help="Account ID to enable/disable")
     parser.add_argument("--cycle-color", type=str, help="Account ID to cycle accent color")
-    parser.add_argument("--save-oauth-client", type=str, help="JSON {'client_id': '...', 'client_secret': '...'}")
+    parser.add_argument("--save-oauth-client", type=str, help="JSON or '-' (stdin/env) {'client_id': '...', 'client_secret': '...'}")
     parser.add_argument("--oauth-login", action="store_true", help="Interactive Google OAuth2 browser sign-in")
     parser.add_argument("--add-event", type=str, help="JSON {'title': '...', 'date': 'YYYY-MM-DD', 'start': 'HH:MM', 'end': 'HH:MM', 'location': '...'}")
     parser.add_argument("--delete-event", type=str, help="Event UID to delete from local calendar")
@@ -472,20 +525,24 @@ def main() -> None:
     qc.migrate_legacy_files()
     cfg = load_config()
 
+    if args.save_oauth_client:
+        data = _read_secret_json_arg(args.save_oauth_client)
+        cfg["oauth_client"]["client_id"] = (data.get("client_id") or "").strip()
+        cfg["oauth_client"]["client_secret"] = (data.get("client_secret") or "").strip()
+        save_config(cfg)
+        if not args.oauth_login:
+            result = sync_all_accounts(False)
+            print(json.dumps(result, ensure_ascii=False))
+            return
+
     if args.add_ical:
-        result = _cmd_add_ical(cfg, args.add_ical)
+        result = _cmd_add_ical(cfg, json.dumps(_read_secret_json_arg(args.add_ical)))
     elif args.remove_account:
         result = _cmd_update_account(cfg, args.remove_account, "remove")
     elif args.toggle_account:
         result = _cmd_update_account(cfg, args.toggle_account, "toggle")
     elif args.cycle_color:
         result = _cmd_update_account(cfg, args.cycle_color, "color")
-    elif args.save_oauth_client:
-        data = json.loads(args.save_oauth_client)
-        cfg["oauth_client"]["client_id"] = (data.get("client_id") or "").strip()
-        cfg["oauth_client"]["client_secret"] = (data.get("client_secret") or "").strip()
-        save_config(cfg)
-        result = sync_all_accounts(False)
     elif args.oauth_login:
         res = run_google_oauth_login()
         result = sync_all_accounts(True)
@@ -493,7 +550,7 @@ def main() -> None:
             result["ok"] = False
             result["errors"] = [res.get("error", "Google OAuth login failed")] + result.get("errors", [])
     elif args.add_event:
-        data = json.loads(args.add_event)
+        data = _read_secret_json_arg(args.add_event)
         ics.add_local_event(
             LOCAL_ICS_PATH,
             title=data.get("title", ""),

@@ -45,8 +45,8 @@ else
     for dir in */; do
         pkg="${dir%/}"
         [[ "$pkg" == .* ]] && continue
-        # Non-config directories (package lists and README assets)
-        [[ "$pkg" == packages || "$pkg" == assets ]] && continue
+        # Non-config directories (package lists, README assets, and test suite)
+        [[ "$pkg" == packages || "$pkg" == assets || "$pkg" == tests ]] && continue
         PACKAGES+=("$pkg")
     done
 fi

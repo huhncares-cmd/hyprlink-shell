@@ -12,11 +12,14 @@ import argparse
 import base64
 import json
 import os
+import secrets
 import shutil
 import signal
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -35,7 +38,7 @@ def start_recording() -> dict:
     elif shutil.which("parecord"):
         cmd = ["parecord", "--rate=16000", "--channels=1", "--format=s16le", "--file-format=wav", str(qc.runtime_path(WAV_PATH.name))]
     else:
-        return {"ok": False, "error": "Weder pw-record noch parecord installiert."}
+        return {"ok": False, "error": "Neither pw-record nor parecord is installed."}
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     qc.write_text(qc.runtime_path(PID_PATH.name), str(proc.pid), mode=0o600)
     return {"ok": True, "recording": True, "pid": proc.pid}
@@ -44,13 +47,16 @@ def start_recording() -> dict:
 def stop_process_only() -> None:
     try:
         pid = int(PID_PATH.read_text().strip())
-        os.kill(pid, signal.SIGINT)
-        for _ in range(15):
-            try:
-                os.kill(pid, 0)
-                time.sleep(0.05)
-            except OSError:
-                break
+        if pid > 1:
+            comm = Path(f"/proc/{pid}/comm").read_text(encoding="utf-8", errors="replace").strip()
+            if comm in ("pw-record", "parecord"):
+                os.kill(pid, signal.SIGINT)
+                for _ in range(15):
+                    try:
+                        os.kill(pid, 0)
+                        time.sleep(0.05)
+                    except OSError:
+                        break
     except (OSError, ValueError):
         pass
     PID_PATH.unlink(missing_ok=True)
@@ -89,56 +95,69 @@ def _transcribe_gemini(wav: Path, api_key: str) -> str | None:
         "contents": [{
             "role": "user",
             "parts": [
-                {"text": "Transkribiere diese Sprachaufnahme exakt wortwörtlich in der gesprochenen Sprache. Gib NUR den transkribierten Text zurück, ohne Anführungszeichen oder Kommentare."},
+                {"text": "Transcribe this voice recording verbatim in the spoken language. Return ONLY the transcribed text, without quotes or commentary."},
                 {"inline_data": {"mime_type": "audio/wav", "data": b64}},
             ],
         }]
     }
-    for model in ("gemini-2.5-flash", "gemini-3.5-flash", "gemini-3-flash-preview"):
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        proc = subprocess.run(
-            ["/usr/bin/curl", "-4", "-sS", "--max-time", "30", "-X", "POST", url, "-H", "Content-Type: application/json", "--data-binary", "@-"],
-            input=json.dumps(payload).encode(),
-            capture_output=True,
-            timeout=35,
+    body = json.dumps(payload).encode("utf-8")
+    for model in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
+            method="POST",
         )
-        if proc.returncode != 0:
-            continue
         try:
-            data = json.loads(proc.stdout.decode(errors="replace"))
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
             parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
             text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
             if text:
                 return text
-        except ValueError:
+        except (urllib.error.URLError, OSError, ValueError):
             continue
     return None
 
 
 def _transcribe_openai(wav: Path, api_key: str) -> str | None:
-    proc = subprocess.run(
-        [
-            "/usr/bin/curl", "-4", "-sS", "--max-time", "30",
-            "-X", "POST", "https://api.openai.com/v1/audio/transcriptions",
-            "-H", f"Authorization: Bearer {api_key}",
-            "-F", "model=whisper-1",
-            "-F", f"file=@{wav}",
-        ],
-        capture_output=True,
-        timeout=35,
+    boundary = f"----HyprLinkVoice{secrets.token_hex(12)}"
+    wav_bytes = wav.read_bytes()
+    body = b"".join([
+        f"--{boundary}\r\n".encode("ascii"),
+        b'Content-Disposition: form-data; name="model"\r\n\r\n',
+        b"whisper-1\r\n",
+        f"--{boundary}\r\n".encode("ascii"),
+        b'Content-Disposition: form-data; name="file"; filename="voice.wav"\r\n',
+        b"Content-Type: audio/wav\r\n\r\n",
+        wav_bytes,
+        b"\r\n",
+        f"--{boundary}--\r\n".encode("ascii"),
+    ])
+    req = urllib.request.Request(
+        "https://api.openai.com/v1/audio/transcriptions",
+        data=body,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+        method="POST",
     )
-    if proc.returncode != 0:
-        return None
     try:
-        return (json.loads(proc.stdout.decode(errors="replace")).get("text") or "").strip() or None
-    except ValueError:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return (json.loads(resp.read().decode("utf-8", errors="replace")).get("text") or "").strip() or None
+    except (urllib.error.URLError, OSError, ValueError):
         return None
 
 
 def stop_and_transcribe() -> dict:
     stop_process_only()
     if not WAV_PATH.is_file() or WAV_PATH.stat().st_size < 1024:
-        return {"ok": False, "error": "Keine Sprache aufgenommen."}
+        return {"ok": False, "error": "No speech recorded."}
 
     cfg = store.load_config()
     keys = cfg.get("api_keys") or {}
@@ -151,7 +170,7 @@ def stop_and_transcribe() -> dict:
     WAV_PATH.unlink(missing_ok=True)
     if text:
         return {"ok": True, "text": text}
-    return {"ok": False, "error": "Transkription fehlgeschlagen (whisper.cpp installieren oder Gemini-/OpenAI-Key hinterlegen)."}
+    return {"ok": False, "error": "Transcription failed (install whisper.cpp or configure a Gemini/OpenAI API key)."}
 
 
 def main() -> None:

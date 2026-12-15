@@ -53,7 +53,7 @@ Rectangle {
             radius: 6
             color: Theme.bgSurface
             border.width: 1
-            border.color: Theme.border
+            border.color: Theme.borderSubtle
             clip: true
 
             Image {

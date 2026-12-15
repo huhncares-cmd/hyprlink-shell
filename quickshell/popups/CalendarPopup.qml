@@ -24,8 +24,8 @@ ColumnLayout {
     function iso(d: var): string {
         return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
     }
-    function run(args: var) {
-        cal.exec(["python3", Theme.script("calendar-agent.py")].concat(args));
+    function run(args: var, extraEnv: var) {
+        cal.exec(["python3", Theme.script("calendar-agent.py")].concat(args), extraEnv);
     }
     function shiftMonth(delta: int) {
         const d = new Date(year, month + delta, 1);
@@ -175,7 +175,7 @@ ColumnLayout {
                 primary: true
                 enabled: icalUrl.text.trim().length > 0
                 onClicked: {
-                    root.run(["--add-ical", JSON.stringify({ label: icalLabel.text.trim(), url: icalUrl.text.trim() })]);
+                    root.run(["--add-ical", "-"], { HYPRLINK_PAYLOAD: JSON.stringify({ label: icalLabel.text.trim(), url: icalUrl.text.trim() }) });
                     icalLabel.text = icalUrl.text = "";
                 }
             }
@@ -196,8 +196,11 @@ ColumnLayout {
                 text: "Sign in"
                 primary: true
                 onClicked: {
-                    cal.exec(["sh", "-c", "python3 \"$0\" --save-oauth-client \"$1\" >/dev/null && python3 \"$0\" --oauth-login",
-                              Theme.script("calendar-agent.py"), JSON.stringify({ client_id: oauthId.text.trim(), client_secret: oauthSecret.text.trim() })]);
+                    root.run(
+                        ["--save-oauth-client", "-", "--oauth-login"],
+                        { HYPRLINK_PAYLOAD: JSON.stringify({ client_id: oauthId.text.trim(), client_secret: oauthSecret.text.trim() }) }
+                    );
+                    oauthSecret.text = "";
                     oauthBox.visible = false;
                 }
             }
@@ -324,9 +327,12 @@ ColumnLayout {
                 }
             }
             IconButton {
-                visible: (ev.modelData.url || "") !== ""
+                visible: /^https?:\/\//i.test(String(ev.modelData.url || ""))
                 icon: "󰖟"
-                onClicked: Quickshell.execDetached(["xdg-open", ev.modelData.url])
+                onClicked: {
+                    const u = String(ev.modelData.url || "");
+                    if (/^https?:\/\//i.test(u)) Quickshell.execDetached(["xdg-open", u]);
+                }
             }
             IconButton {
                 visible: ev.modelData.account_type === "local" && (ev.modelData.uid || "").startsWith("qs-local-")

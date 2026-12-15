@@ -43,13 +43,13 @@ Singleton {
         s = s.replace(/<br\s*\/?>/gi, "\n");
         s = s.replace(/<\/?(b|i|u|a|span|font)(\s[^>]*)?>/gi, "");
         // Decode numeric and named HTML entities (&amp;, &#39;, &#x27;, &quot;, &lt;, &gt;, &nbsp;)
-        s = s.replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+        s = s.replace(/&#x([0-9a-fA-F]{1,8});/g, (_, hex) => {
             const cp = parseInt(hex, 16);
-            return isFinite(cp) ? String.fromCodePoint(cp) : "";
+            return (isFinite(cp) && cp >= 0 && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF)) ? String.fromCodePoint(cp) : "";
         });
-        s = s.replace(/&#(\d+);/g, (_, dec) => {
+        s = s.replace(/&#(\d{1,8});/g, (_, dec) => {
             const cp = parseInt(dec, 10);
-            return isFinite(cp) ? String.fromCodePoint(cp) : "";
+            return (isFinite(cp) && cp >= 0 && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF)) ? String.fromCodePoint(cp) : "";
         });
         s = s
             .replace(/&nbsp;/gi, " ")

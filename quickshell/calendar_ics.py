@@ -15,6 +15,14 @@ MEET_LINK_RE = re.compile(
     re.IGNORECASE,
 )
 
+_SAFE_HTTP_URL_RE = re.compile(r"^https?://[^\s<>\"']+$", re.IGNORECASE)
+
+
+def sanitize_event_url(raw: str) -> str:
+    """Allow only http(s) URLs from untrusted .ics feeds (blocks file://, javascript:, etc.)."""
+    val = (raw or "").strip()
+    return val if _SAFE_HTTP_URL_RE.match(val) else ""
+
 _WEEKDAY_MAP = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
 
 
@@ -199,17 +207,17 @@ def _expand_rrule(
         return _expand_weekly_byday(start_dt, duration, interval, count_limit, until_dt, byday, win_start, win_end, exdates)
 
     results: list[tuple[dt.datetime, dt.datetime]] = []
-    cur = start_dt
     emitted = 0
-    for step in range(1, 601):
+    for step in range(0, 601):
+        cur = start_dt if step == 0 else _advance_occurrence(start_dt, freq, step, interval)
+        if cur is None:
+            # Skip non-existent calendar dates (e.g. Feb 31 / Feb 29 in non-leap years) without duplicating prior dates
+            continue
         if cur > win_end or (until_dt and cur > until_dt) or emitted >= count_limit:
             break
         emitted += 1
         if _in_window(cur, duration, win_start, win_end, exdates):
             results.append((cur, cur + duration))
-        nxt = _advance_occurrence(start_dt, freq, step, interval)
-        if nxt is not None:
-            cur = nxt
     return results
 
 
@@ -310,11 +318,11 @@ def _build_event_from_props(
 
     start_dt, is_all_day = dtstart_tuple
     end_dt = dtend_tuple[0] if dtend_tuple else start_dt + (dt.timedelta(days=1) if is_all_day else dt.timedelta(hours=1))
-    url = fields["url"]
+    url = sanitize_event_url(fields["url"])
     if not url:
         match = MEET_LINK_RE.search(f"{fields['location']} {fields['description']}")
         if match:
-            url = match.group(0)
+            url = sanitize_event_url(match.group(0))
 
     occurrences = _expand_rrule(fields["rrule"], start_dt, end_dt, win_start, win_end, exdates) if fields["rrule"] else [(start_dt, end_dt)]
     out: list[dict] = []
@@ -383,6 +391,8 @@ def add_local_event(ics_path: Path, title: str, date_str: str, start_time: str =
         dtstart = f"DTSTART;VALUE=DATE:{day.strftime('%Y%m%d')}"
         dtend = f"DTEND;VALUE=DATE:{(day + dt.timedelta(days=1)).strftime('%Y%m%d')}"
 
+    clean_title = re.sub(r"[\r\n]+", " ", title).strip()
+    clean_location = re.sub(r"[\r\n]+", " ", location or "").strip()
     vevent = "\n".join(
         [
             "BEGIN:VEVENT",
@@ -390,8 +400,8 @@ def add_local_event(ics_path: Path, title: str, date_str: str, start_time: str =
             f"DTSTAMP:{now_utc}",
             dtstart,
             dtend,
-            f"SUMMARY:{title.replace(chr(10), ' ')}",
-            f"LOCATION:{location.replace(chr(10), ' ')}" if location else "TRANSP:OPAQUE",
+            f"SUMMARY:{clean_title}",
+            f"LOCATION:{clean_location}" if clean_location else "TRANSP:OPAQUE",
             "END:VEVENT",
         ]
     )
@@ -399,10 +409,13 @@ def add_local_event(ics_path: Path, title: str, date_str: str, start_time: str =
     ics_path.parent.mkdir(parents=True, exist_ok=True)
     content = ics_path.read_text(encoding="utf-8", errors="replace") if ics_path.exists() else ""
     if "END:VCALENDAR" in content:
-        content = content.replace("END:VCALENDAR", vevent + "\nEND:VCALENDAR")
+        head, tail = content.rsplit("END:VCALENDAR", 1)
+        content = head + vevent + "\nEND:VCALENDAR" + tail
     else:
         content = f"BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Quickshell//Calendar//EN\n{vevent}\nEND:VCALENDAR\n"
-    ics_path.write_text(content, encoding="utf-8")
+    import qs_common as qc
+
+    qc.write_text(ics_path, content, mode=0o600)
 
 
 def delete_local_event(ics_path: Path, uid: str) -> None:
@@ -413,4 +426,6 @@ def delete_local_event(ics_path: Path, uid: str) -> None:
         r"BEGIN:VEVENT\r?\n(?:(?!END:VEVENT).)*?UID:" + re.escape(uid) + r"\r?\n(?:(?!END:VEVENT).)*?END:VEVENT\r?\n?",
         re.DOTALL,
     )
-    ics_path.write_text(pattern.sub("", raw), encoding="utf-8")
+    import qs_common as qc
+
+    qc.write_text(ics_path, pattern.sub("", raw), mode=0o600)

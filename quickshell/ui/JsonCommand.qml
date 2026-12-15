@@ -6,12 +6,15 @@ Process {
     id: proc
     signal result(var data)
 
-    function exec(args: var): bool {
+    function exec(args: var, extraEnv: var): bool {
         if (proc.running) return false;
+        proc.environment = extraEnv || ({});
         proc.command = args;
         proc.running = true;
         return true;
     }
+
+    onExited: proc.environment = ({})
 
     stdout: StdioCollector {
         onStreamFinished: {

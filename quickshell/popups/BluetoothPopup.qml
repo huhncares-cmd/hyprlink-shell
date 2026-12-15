@@ -51,9 +51,9 @@ ColumnLayout {
                     if (modelData.connected) {
                         modelData.disconnect();
                     } else if (modelData.paired) {
+                        if (!modelData.trusted) modelData.trusted = true;
                         modelData.connect();
                     } else {
-                        modelData.trusted = true;
                         modelData.pair();
                     }
                 }

@@ -134,7 +134,7 @@ def _pretty_name(comm: str, argv: list[str], fallback: str = "") -> str:
                 return KNOWN_BG_APPS[script]
     if fallback and not fallback.startswith(":") and "StatusNotifier" not in fallback:
         return fallback
-    return comm or fallback or "Unbekannt"
+    return comm or fallback or "Unknown"
 
 
 def _tray_items() -> dict[int, dict]:

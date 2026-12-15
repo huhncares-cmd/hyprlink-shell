@@ -52,7 +52,7 @@ ColumnLayout {
                     if (modelData.kind !== "image" && modelData.kind !== "file") {
                         Quickshell.clipboardText = modelData.text;
                     }
-                    cmd.exec(Theme.bridge(["--clipboard-select", modelData.id]));
+                    Quickshell.execDetached(Theme.bridge(["--clipboard-select", modelData.id]));
                     Theme.closePopup();
                 }
 

@@ -65,23 +65,35 @@ def read_json(path: Path, default=None):
         return default
 
 
+def _atomic_write(path: Path, write_fn, mode: int) -> None:
+    """Atomically writes a file using O_CREAT | O_EXCL | O_NOFOLLOW temp creation and os.replace."""
+    import secrets
+    import threading
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.{secrets.token_hex(4)}.tmp")
+    fd = os.open(tmp, flags, mode)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            write_fn(fh)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def write_json(path: Path, data, indent: int | None = None) -> None:
     """Atomically writes JSON with mode 0600 (replaces symlinks instead of following them)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=indent)
-    os.replace(tmp, path)
+    _atomic_write(path, lambda fh: json.dump(data, fh, ensure_ascii=False, indent=indent), 0o600)
 
 
 def write_text(path: Path, text: str, mode: int = 0o644) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    os.replace(tmp, path)
+    _atomic_write(path, lambda fh: fh.write(text), mode)
 
 
 def load_palette() -> dict:

@@ -91,7 +91,7 @@ PanelWindow {
         actionCmd.exec(Theme.agent(args));
     }
     function saveConfig(patch: var) {
-        actionCmd.exec(Theme.agent(["--save-config", JSON.stringify(patch)]));
+        actionCmd.exec(Theme.agent(["--save-config", "-"]), { HYPRLINK_PAYLOAD: JSON.stringify(patch) });
     }
     function selectModel(id: string) {
         panel = "";
@@ -124,7 +124,7 @@ PanelWindow {
         messages.append({ json: JSON.stringify({ role: "user", text: text, timestamp: Qt.formatTime(new Date(), "hh:mm") }) });
         liveStatus = config.screen_context ? "Capturing screen…" : "Sending…";
         Qt.callLater(() => chat.positionViewAtEnd());
-        sendProc.command = Theme.agent(["--send", text, "--session", sessionId]);
+        sendProc.command = Theme.agent(["--send=" + text, "--session=" + sessionId]);
         sendProc.running = true;
     }
 
@@ -146,14 +146,14 @@ PanelWindow {
         onResult: (d) => {
             if (d.recording) {
                 sidebar.voiceRecording = true;
-                sidebar.liveStatus = "Listening… (click again to send)";
+                sidebar.liveStatus = "Listening… (click again to stop)";
             } else {
                 sidebar.voiceRecording = false;
                 sidebar.voiceTranscribing = false;
                 if (d.ok && d.text) {
                     sidebar.liveStatus = "";
-                    input.text = d.text;
-                    sidebar.submit();
+                    input.text = input.text.trim() ? (input.text.trim() + " " + d.text) : d.text;
+                    input.forceActiveFocus();
                 } else {
                     sidebar.liveStatus = d.error || "No speech detected";
                 }
@@ -281,7 +281,7 @@ PanelWindow {
                         sidebar.renaming = false;
                         if (text.trim() && text.trim() !== sidebar.sessionTitle) {
                             sidebar.sessionTitle = text.trim();
-                            sidebar.sessionAction(["--session-rename", sidebar.sessionId, text.trim()], true);
+                            sidebar.sessionAction(["--session-rename-json=" + JSON.stringify({ id: sidebar.sessionId, title: text.trim() })], true);
                         }
                     }
                     onCancelled: sidebar.renaming = false

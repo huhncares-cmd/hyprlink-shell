@@ -103,24 +103,21 @@ PanelWindow {
                         const mons = Hyprland.monitors.values.filter(m =>
                             m.name !== "FALLBACK" && (!m.lastIpcObject || !m.lastIpcObject.mirrorOf || m.lastIpcObject.mirrorOf === "none")
                         );
-                        const externals = mons.filter(m => m.name !== "eDP-1");
-                        // Main monitor priority matches hyprland.lua: DP-5, DP-3, any external, else eDP-1
-                        let mainName = "eDP-1";
+                        const isBuiltin = (m) => /^(eDP|LVDS)/i.test(m.name || "");
+                        const builtin = mons.find(isBuiltin);
+                        const externals = mons.filter(m => !isBuiltin(m));
+                        // Main monitor priority: first external monitor, else built-in / first monitor
+                        let mainName = builtin ? builtin.name : (mons.length > 0 ? mons[0].name : name);
                         if (externals.length > 0) {
-                            const pref = externals.find(m => m.name === "DP-5")
-                                || externals.find(m => m.name === "DP-3")
-                                || externals[0];
-                            mainName = pref.name;
+                            mainName = externals[0].name;
                         }
-                        // Secondary right monitor (8..9) only exists when 2+ externals are connected
+                        // Secondary monitor (8..9) when 2+ externals are connected
                         let secName = "";
                         if (externals.length > 1) {
-                            const sec = externals.find(m => m.name === "DP-6" && m.name !== mainName)
-                                || externals.find(m => m.name === "DP-4" && m.name !== mainName)
-                                || externals.find(m => m.name !== mainName);
+                            const sec = externals.find(m => m.name !== mainName);
                             if (sec) secName = sec.name;
                         }
-                        let ids = (name === "eDP-1" && externals.length > 0)
+                        let ids = (builtin && name === builtin.name && externals.length > 0)
                             ? [6, 7]
                             : (secName !== "" && name === secName)
                                 ? [8, 9]

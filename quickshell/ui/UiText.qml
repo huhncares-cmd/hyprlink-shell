@@ -15,6 +15,7 @@ Text {
     readonly property real capShift: (fontInfo.ascent - fontInfo.descent - capMetrics.tightBoundingRect.height) / 2
 
     color: muted ? Theme.textMuted : Theme.textPrimary
+    textFormat: Text.PlainText
     font.family: mono ? Theme.fontMono : Theme.fontSans
     font.pixelSize: small ? Theme.fontSmall : Theme.fontSize
     font.weight: strong ? Font.DemiBold : Font.Normal

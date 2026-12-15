@@ -36,7 +36,7 @@ ColumnLayout {
         forgetTarget = null;
         try { net.forget(); } catch (e) {}
         if (ssid.length > 0) {
-            Quickshell.execDetached(["nmcli", "connection", "delete", "id", ssid]);
+            Quickshell.execDetached(["nmcli", "connection", "delete", "id", "--", ssid]);
         }
     }
 

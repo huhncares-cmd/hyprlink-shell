@@ -184,7 +184,11 @@ ColumnLayout {
             linkColor: Theme.accent
             font.family: Theme.fontSans
             font.pixelSize: Theme.fontSize
-            onLinkActivated: (link) => Quickshell.execDetached(["xdg-open", link])
+            onLinkActivated: (link) => {
+                if (/^(https?:\/\/|mailto:)/i.test(String(link || ""))) {
+                    Quickshell.execDetached(["xdg-open", String(link)]);
+                }
+            }
         }
     }
 
