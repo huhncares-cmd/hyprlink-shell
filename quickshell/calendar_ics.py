@@ -51,15 +51,11 @@ def _unfold_ics(raw_text: str) -> list[str]:
     return lines
 
 
+_UNESCAPE_RE = re.compile(r"\\([nN,;\\])")
+
+
 def _unescape_ics_text(val: str) -> str:
-    return (
-        val.replace("\\n", "\n")
-        .replace("\\N", "\n")
-        .replace("\\,", ",")
-        .replace("\\;", ";")
-        .replace("\\\\", "\\")
-        .strip()
-    )
+    return _UNESCAPE_RE.sub(lambda m: "\n" if m.group(1) in ("n", "N") else m.group(1), val).strip()
 
 
 def _parse_ics_prop(line: str) -> tuple[str, dict[str, str], str]:
@@ -142,10 +138,13 @@ def _expand_weekly_byday(
     for week_idx in range(400):
         if emitted >= count_limit:
             break
-        week_start = base_monday + dt.timedelta(weeks=week_idx * interval)
+        try:
+            week_start = base_monday + dt.timedelta(weeks=week_idx * interval)
+        except OverflowError:
+            break
         if week_start > win_end:
             break
-        for wd in sorted(byday):
+        for wd in sorted(set(byday)):
             cand = (week_start + dt.timedelta(days=wd)).replace(
                 hour=start_dt.hour,
                 minute=start_dt.minute,
@@ -165,22 +164,19 @@ def _expand_weekly_byday(
 
 
 def _advance_occurrence(start_dt: dt.datetime, freq: str, step: int, interval: int) -> dt.datetime | None:
-    if freq == "DAILY":
-        return start_dt + dt.timedelta(days=step * interval)
-    if freq == "WEEKLY":
-        return start_dt + dt.timedelta(weeks=step * interval)
-    if freq == "MONTHLY":
-        total_m = (start_dt.year * 12 + (start_dt.month - 1)) + step * interval
-        ny, nm = divmod(total_m, 12)
-        try:
+    try:
+        if freq == "DAILY":
+            return start_dt + dt.timedelta(days=step * interval)
+        if freq == "WEEKLY":
+            return start_dt + dt.timedelta(weeks=step * interval)
+        if freq == "MONTHLY":
+            total_m = (start_dt.year * 12 + (start_dt.month - 1)) + step * interval
+            ny, nm = divmod(total_m, 12)
             return start_dt.replace(year=ny, month=nm + 1)
-        except ValueError:
-            return None
-    if freq == "YEARLY":
-        try:
+        if freq == "YEARLY":
             return start_dt.replace(year=start_dt.year + step * interval)
-        except ValueError:
-            return None
+    except (OverflowError, ValueError):
+        return None
     return None
 
 
@@ -197,12 +193,18 @@ def _expand_rrule(
     if freq not in ("DAILY", "WEEKLY", "MONTHLY", "YEARLY"):
         return [(start_dt, end_dt)]
 
-    interval = max(1, int(parts.get("INTERVAL", "1") or "1"))
-    count_limit = int(parts["COUNT"]) if parts.get("COUNT", "").isdigit() else 500
+    try:
+        interval = max(1, min(366, int(parts.get("INTERVAL", "1") or "1")))
+    except ValueError:
+        interval = 1
+    try:
+        count_limit = max(1, min(2000, int(parts["COUNT"]))) if parts.get("COUNT", "").isdigit() else 500
+    except ValueError:
+        count_limit = 500
     until_dt = _parse_until(parts.get("UNTIL"))
     duration = max(dt.timedelta(0), end_dt - start_dt)
 
-    byday = [_WEEKDAY_MAP[d.strip()[-2:]] for d in parts.get("BYDAY", "").split(",") if d.strip()[-2:] in _WEEKDAY_MAP]
+    byday = sorted({_WEEKDAY_MAP[d.strip()[-2:]] for d in parts.get("BYDAY", "").split(",") if d.strip()[-2:] in _WEEKDAY_MAP})
     if freq == "WEEKLY" and byday:
         return _expand_weekly_byday(start_dt, duration, interval, count_limit, until_dt, byday, win_start, win_end, exdates)
 

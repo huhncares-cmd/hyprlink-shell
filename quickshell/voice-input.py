@@ -62,6 +62,10 @@ def stop_process_only() -> None:
     PID_PATH.unlink(missing_ok=True)
 
 
+_MAX_WAV_BYTES = 15 * 1024 * 1024
+_MAX_HTTP_BYTES = 2 * 1024 * 1024
+
+
 def _transcribe_local_whisper(wav: Path) -> str | None:
     if shutil.which("whisper-cli"):
         model = next(
@@ -79,13 +83,15 @@ def _transcribe_local_whisper(wav: Path) -> str | None:
                 return res.stdout.strip()
     if shutil.which("whisper"):
         out_dir = qc.private_dir(qc.RUNTIME_DIR / "whisper-out")
-        res = qc.run(["whisper", str(wav), "--model", "base", "--output_format", "txt", "--output_dir", str(out_dir)], timeout=90)
-        txt = out_dir / f"{wav.stem}.txt"
-        if res and res.returncode == 0 and txt.is_file():
-            text = txt.read_text(encoding="utf-8", errors="replace").strip()
+        try:
+            res = qc.run(["whisper", str(wav), "--model", "base", "--output_format", "txt", "--output_dir", str(out_dir)], timeout=90)
+            txt = out_dir / f"{wav.stem}.txt"
+            if res and res.returncode == 0 and txt.is_file():
+                text = txt.read_text(encoding="utf-8", errors="replace").strip()
+                if text:
+                    return text
+        finally:
             shutil.rmtree(out_dir, ignore_errors=True)
-            if text:
-                return text
     return None
 
 
@@ -114,7 +120,7 @@ def _transcribe_gemini(wav: Path, api_key: str) -> str | None:
         )
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                data = json.loads(resp.read(_MAX_HTTP_BYTES).decode("utf-8", errors="replace"))
             parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
             text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
             if text:
@@ -149,28 +155,35 @@ def _transcribe_openai(wav: Path, api_key: str) -> str | None:
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            return (json.loads(resp.read().decode("utf-8", errors="replace")).get("text") or "").strip() or None
+            return (json.loads(resp.read(_MAX_HTTP_BYTES).decode("utf-8", errors="replace")).get("text") or "").strip() or None
     except (urllib.error.URLError, OSError, ValueError):
         return None
 
 
 def stop_and_transcribe() -> dict:
     stop_process_only()
-    if not WAV_PATH.is_file() or WAV_PATH.stat().st_size < 1024:
-        return {"ok": False, "error": "No speech recorded."}
+    try:
+        if not WAV_PATH.is_file():
+            return {"ok": False, "error": "No speech recorded."}
+        sz = WAV_PATH.stat().st_size
+        if sz < 1024:
+            return {"ok": False, "error": "No speech recorded."}
+        if sz > _MAX_WAV_BYTES:
+            return {"ok": False, "error": "Recording exceeds 15 MiB limit."}
 
-    cfg = store.load_config()
-    keys = cfg.get("api_keys") or {}
-    text = _transcribe_local_whisper(WAV_PATH)
-    if not text and keys.get("gemini_api"):
-        text = _transcribe_gemini(WAV_PATH, keys["gemini_api"])
-    if not text and keys.get("openai_api"):
-        text = _transcribe_openai(WAV_PATH, keys["openai_api"])
+        cfg = store.load_config()
+        keys = cfg.get("api_keys") or {}
+        text = _transcribe_local_whisper(WAV_PATH)
+        if not text and keys.get("gemini_api"):
+            text = _transcribe_gemini(WAV_PATH, keys["gemini_api"])
+        if not text and keys.get("openai_api"):
+            text = _transcribe_openai(WAV_PATH, keys["openai_api"])
 
-    WAV_PATH.unlink(missing_ok=True)
-    if text:
-        return {"ok": True, "text": text}
-    return {"ok": False, "error": "Transcription failed (install whisper.cpp or configure a Gemini/OpenAI API key)."}
+        if text:
+            return {"ok": True, "text": text}
+        return {"ok": False, "error": "Transcription failed (install whisper.cpp or configure a Gemini/OpenAI API key)."}
+    finally:
+        WAV_PATH.unlink(missing_ok=True)
 
 
 def main() -> None:

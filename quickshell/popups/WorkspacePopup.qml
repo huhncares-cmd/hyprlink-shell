@@ -32,7 +32,7 @@ ColumnLayout {
 
     function saveNow() {
         const label = nameField.text.trim();
-        actionCmd.exec(wsCmd(["--save", label, "--scope", root.scope]));
+        actionCmd.exec(wsCmd(["--save=" + label, "--scope=" + root.scope]));
         nameField.text = "";
     }
 
@@ -216,7 +216,7 @@ ColumnLayout {
                         size: 26
                         iconSize: 13
                         icon: "󰑐"
-                        onClicked: actionCmd.exec(root.wsCmd(["--save", snap.modelData.name, "--scope", snap.modelData.scope || "current", "--overwrite", snap.modelData.id]))
+                        onClicked: actionCmd.exec(root.wsCmd(["--save=" + snap.modelData.name, "--scope=" + (snap.modelData.scope || "current"), "--overwrite=" + snap.modelData.id]))
                     }
 
                     IconButton {

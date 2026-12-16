@@ -18,7 +18,7 @@ ColumnLayout {
         editingId = "";
         const t = title.trim();
         if (!t) return;
-        sidebar.sessionAction(["--session-rename", id, t], true);
+        sidebar.sessionAction(["--session-rename-json=" + JSON.stringify({ id: id, title: t })], true);
         results = results.map(s => s.id === id ? Object.assign({}, s, { title: t }) : s);
     }
 
@@ -38,7 +38,7 @@ ColumnLayout {
     Timer {
         id: debounce
         interval: 250
-        onTriggered: if (panel.query) search.exec(Theme.agent(["--sessions", "--query", panel.query]))
+        onTriggered: if (panel.query) search.exec(Theme.agent(["--sessions", "--query=" + panel.query]))
     }
 
     RowLayout {

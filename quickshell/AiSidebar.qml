@@ -124,12 +124,20 @@ PanelWindow {
         messages.append({ json: JSON.stringify({ role: "user", text: text, timestamp: Qt.formatTime(new Date(), "hh:mm") }) });
         liveStatus = config.screen_context ? "Capturing screen…" : "Sending…";
         Qt.callLater(() => chat.positionViewAtEnd());
-        sendProc.command = Theme.agent(["--send=" + text, "--session=" + sessionId]);
+        sendProc.environment = { "HYPRLINK_PAYLOAD": text };
+        sendProc.command = Theme.agent(["--send-stdin", "--session=" + sessionId]);
         sendProc.running = true;
     }
 
     onIsShowingChanged: {
-        if (!isShowing) return;
+        if (!isShowing) {
+            if (voiceRecording) {
+                voiceRecording = false;
+                voiceTranscribing = false;
+                voiceCmd.exec(["python3", Theme.script("voice-input.py"), "--stop"]);
+            }
+            return;
+        }
         statusCmd.exec(Theme.agent(["--status"]));
         focusTimer.restart();
     }

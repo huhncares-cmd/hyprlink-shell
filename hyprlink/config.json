@@ -3,7 +3,6 @@
   "runtime_dir": "$XDG_RUNTIME_DIR/quickshell-ai",
   "hyprland_mode": "auto",
   "tray_icon": false,
-  "ai_agent": "$HOME/.config/quickshell/ai-agent.py",
   "calendar_agent": "$HOME/.config/quickshell/calendar-agent.py",
   "palette_path": "$HOME/.config/quickshell/palette.json",
   "theme_toggle": ["python3", "$HOME/.config/quickshell/theme-sync.py", "toggle"],

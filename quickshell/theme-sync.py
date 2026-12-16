@@ -250,9 +250,18 @@ def write_hyprlock_bg_cache(img_path: Path) -> None:
             im = im.filter(ImageFilter.GaussianBlur(radius=1.8))
             im = ImageEnhance.Brightness(im).enhance(0.80)
             im = ImageEnhance.Contrast(im).enhance(1.04)
-            tmp = HYPRLOCK_BG_CACHE.with_suffix(".tmp.jpg")
-            im.save(tmp, format="JPEG", quality=92, optimize=True)
-            tmp.replace(HYPRLOCK_BG_CACHE)
+            import tempfile
+
+            fd, tmp_name = tempfile.mkstemp(prefix=".hyprlock-bg-", suffix=".jpg", dir=str(HYPRLOCK_BG_CACHE.parent))
+            tmp = Path(tmp_name)
+            try:
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "wb") as fh:
+                    im.save(fh, format="JPEG", quality=92, optimize=True)
+                os.replace(tmp, HYPRLOCK_BG_CACHE)
+            except Exception:
+                tmp.unlink(missing_ok=True)
+                raise
     except Exception:
         pass
 
@@ -289,7 +298,13 @@ def apply_hyprland_borders(p: dict) -> None:
         f'inactive_border = "{p["borderInactiveRgba"]}" '
         f'}} }} }})'
     )
-    subprocess.run(["hyprctl", "eval", lua_code], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(
+        ["hyprctl", "eval", lua_code],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=qc.wayland_env(),
+        timeout=3,
+    )
 
 
 def main() -> None:

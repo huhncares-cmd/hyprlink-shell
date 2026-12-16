@@ -218,6 +218,10 @@ def _oauth_wait_for_code(client_id: str) -> tuple[str | None, str | None, str, s
     result_box: dict[str, str | None] = {"code": None, "error": None, "done": None}
 
     class CallbackHandler(http.server.BaseHTTPRequestHandler):
+        def setup(self):
+            self.request.settimeout(5.0)
+            super().setup()
+
         def log_message(self, *_args):
             pass
 
@@ -226,27 +230,30 @@ def _oauth_wait_for_code(client_id: str) -> tuple[str | None, str | None, str, s
             if parsed.path not in ("", "/"):
                 self.send_response(404)
                 self.send_header("Content-Length", "0")
+                self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 return
             qs = urllib.parse.parse_qs(parsed.query)
             got_state = qs.get("state", [""])[0]
             if not got_state or not hmac.compare_digest(got_state, state_token):
-                result_box["error"] = "OAuth state mismatch"
+                # Reject stray/CSRF requests without aborting the user's pending login flow
                 ok = False
                 msg = "Sign-in rejected (state mismatch)."
             elif "error" in qs:
                 result_box["error"] = qs["error"][0]
                 ok = False
                 msg = f"Sign-in failed: {html.escape(str(result_box['error']))}"
+                result_box["done"] = "1"
             elif "code" in qs:
                 result_box["code"] = qs["code"][0]
                 ok = True
                 msg = "You can close this tab and return to Quickshell."
+                result_box["done"] = "1"
             else:
                 result_box["error"] = "Missing OAuth authorization code"
                 ok = False
                 msg = "Sign-in incomplete (missing authorization code)."
-            result_box["done"] = "1"
+                result_box["done"] = "1"
 
             heading = "✓ Google Calendar Connected" if ok else "✕ Google Calendar Sign-In Failed"
             color = "#73daca" if ok else "#f7768e"
@@ -356,14 +363,58 @@ def run_google_oauth_login() -> dict:
 # ---------------------------------------------------------------------------
 # Fetching & Syncing Across All Configured Accounts
 # ---------------------------------------------------------------------------
+def _validate_public_https_url(url: str) -> str:
+    import ipaddress
+    import socket
+
+    parsed = urllib.parse.urlparse(url)
+    try:
+        port = parsed.port or 443
+    except ValueError as exc:
+        raise ValueError("Invalid calendar URL port") from exc
+    host = (parsed.hostname or "").strip().lower()
+    if parsed.scheme != "https" or not host or not (1 <= port <= 65535):
+        raise ValueError("Calendar URL must use https:// with a valid host")
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+        raise ValueError("Localhost calendar URLs are not allowed")
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValueError("Could not resolve calendar host") from exc
+    if not infos:
+        raise ValueError("Could not resolve calendar host")
+    for info in infos:
+        addr_str = info[4][0].split("%")[0]
+        try:
+            ip = ipaddress.ip_address(addr_str)
+        except ValueError as exc:
+            raise ValueError("Invalid resolved IP address") from exc
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        if not ip.is_global or ip.is_multicast or ip.is_reserved:
+            raise ValueError("Calendar URL must point to a public internet host")
+    return url
+
+
+class _SafeHttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
+    max_redirections = 3
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved = urllib.parse.urljoin(req.full_url, newurl)
+        _validate_public_https_url(resolved)
+        return super().redirect_request(req, fp, code, msg, headers, resolved)
+
+
 def _fetch_ical_url_or_path(url_or_path: str) -> str:
     source = url_or_path.strip()
     if source.startswith("webcal://"):
         source = "https://" + source[len("webcal://"):]
     if not source.startswith("https://"):
         raise ValueError("Calendar URL must use https:// (or webcal://)")
+    _validate_public_https_url(source)
+    opener = urllib.request.build_opener(_SafeHttpsRedirectHandler())
     req = urllib.request.Request(source, headers={"User-Agent": "Quickshell-Calendar/1.0"})
-    with urllib.request.urlopen(req, timeout=15) as resp:
+    with opener.open(req, timeout=15) as resp:
         raw = resp.read(_MAX_HTTP_BYTES + 1)
         if len(raw) > _MAX_HTTP_BYTES:
             raise ValueError("Calendar feed exceeds 5 MiB limit")

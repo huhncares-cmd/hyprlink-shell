@@ -146,7 +146,7 @@ def hypr_json(what: str):
 def notify(title: str, body: str = "") -> None:
     if shutil.which("notify-send"):
         subprocess.Popen(
-            ["notify-send", "-a", "HyprLink", title[:80], body[:240]],
+            ["notify-send", "-a", "HyprLink", "--", title[:80], body[:240]],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             env=wayland_env(),
@@ -186,7 +186,7 @@ def migrate_legacy_files() -> None:
         Path("/tmp/qs-calendar-cache.json"),
     ):
         try:
-            if stale.exists() and stale.lstat().st_uid == os.getuid():
+            if stale.lstat().st_uid == os.getuid():
                 stale.unlink()
         except OSError:
             pass

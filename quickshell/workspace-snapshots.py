@@ -295,7 +295,7 @@ def _resolve_nautilus(title: str, nautilus_pool: list[str]) -> tuple[list[str], 
     chosen = ""
     home = str(qc.HOME)
 
-    if t.lower() in ("home", "persönlicher ordner", qc.HOME.name.lower()):
+    if t.lower() in ("home", qc.HOME.name.lower()):
         chosen = home
         if home in nautilus_pool:
             nautilus_pool.remove(home)
@@ -423,7 +423,7 @@ def capture_windows(scope: str = "current") -> tuple[int, list[dict]]:
         if not cmd:
             continue
 
-        mon = mons.get(int(c.get("monitor", 0))) or next(iter(mons.values()), {"x": 0, "y": 0, "w": 1920, "h": 1080})
+        mon = mons.get(int(c.get("monitor") or 0)) or next(iter(mons.values()), {"x": 0, "y": 0, "w": 1920, "h": 1080})
         at = c.get("at") or [mon["x"], mon["y"]]
         size = c.get("size") or [800, 600]
         rel_x = round(max(0.0, min(1.0, (int(at[0]) - mon["x"]) / mon["w"])), 4)
@@ -513,7 +513,15 @@ def delete_snapshot(snap_id: str) -> dict:
 # Restore Engine (runs detached so UI closes smoothly)
 # ---------------------------------------------------------------------------
 def _lua_quote(s: str) -> str:
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+    return (
+        '"'
+        + s.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\r", "\\r")
+        .replace("\n", "\\n")
+        .replace("\x00", "")
+        + '"'
+    )
 
 
 def _target_monitor_for_ws(ws_id: int) -> dict:

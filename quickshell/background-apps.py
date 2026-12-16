@@ -137,6 +137,30 @@ def _pretty_name(comm: str, argv: list[str], fallback: str = "") -> str:
     return comm or fallback or "Unknown"
 
 
+_DBUS_BUS_RE = re.compile(r"^[:A-Za-z0-9._-]{1,255}$")
+_DBUS_PATH_RE = re.compile(r"^/[A-Za-z0-9_/-]{0,255}$")
+
+
+def _is_protected(info: dict) -> bool:
+    comm = info.get("comm", "")
+    low = comm.lower()
+    if comm in PROTECTED_NAMES or low in PROTECTED_NAMES or low.startswith("python"):
+        return True
+    argv = info.get("argv") or []
+    base = Path(argv[0]).name.lower() if argv else ""
+    if base in PROTECTED_NAMES or base.startswith("python"):
+        script = Path(argv[1]).name.lower() if len(argv) > 1 else ""
+        if script in KNOWN_BG_APPS:
+            return False
+        if base in PROTECTED_NAMES or base.startswith("python") or script in PROTECTED_NAMES:
+            return True
+    if len(argv) > 1:
+        script = Path(argv[1]).name.lower()
+        if script in PROTECTED_NAMES:
+            return True
+    return False
+
+
 def _tray_items() -> dict[int, dict]:
     """Resolves all active StatusNotifierWatcher tray items to their PIDs and display titles."""
     out = _run([
@@ -153,6 +177,8 @@ def _tray_items() -> dict[int, dict]:
             path = "/" + path
         else:
             bus, path = entry, "/StatusNotifierItem"
+        if not _DBUS_BUS_RE.fullmatch(bus) or not _DBUS_PATH_RE.fullmatch(path) or bus.startswith("-"):
+            continue
         pid_out = _run([
             "busctl", "--user", "call",
             "org.freedesktop.DBus", "/org/freedesktop/DBus",
@@ -244,7 +270,7 @@ def list_background_apps() -> dict:
         if not info:
             continue
         comm = info["comm"]
-        if comm in PROTECTED_NAMES or comm.lower() in PROTECTED_NAMES:
+        if _is_protected(info):
             continue
         seen_pids.add(pid)
         name = _pretty_name(comm, info["argv"], meta.get("title", ""))
@@ -266,7 +292,7 @@ def list_background_apps() -> dict:
         low = comm.lower()
         base = Path(argv[0]).name.lower() if argv else ""
         script = Path(argv[1]).name.lower() if (base.startswith("python") and len(argv) > 1) else ""
-        if comm in PROTECTED_NAMES or low in PROTECTED_NAMES or base in PROTECTED_NAMES or script in PROTECTED_NAMES:
+        if _is_protected(info):
             continue
         matched_key = next((k for k in (low, base, script) if k in KNOWN_BG_APPS), "")
         if not matched_key:
@@ -296,7 +322,7 @@ def terminate_app(pid: int, force: bool = False) -> dict:
     if not info:
         return {**list_background_apps(), "message": "Process is no longer running"}
     comm = info["comm"]
-    if comm in PROTECTED_NAMES or comm.lower() in PROTECTED_NAMES:
+    if _is_protected(info):
         return {**list_background_apps(), "ok": False, "message": f"Protected system process: {comm}"}
     sig = signal.SIGKILL if force else signal.SIGTERM
     try:

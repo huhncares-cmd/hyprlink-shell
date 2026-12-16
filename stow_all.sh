@@ -15,11 +15,14 @@ fi
 
 mkdir -p "$CONFIG_DEST"
 
-# Remove stale symlinks left behind by older layouts
+# Remove stale symlinks left behind by older layouts (only those pointing inside this dotfiles repo)
 for entry in "$CONFIG_DEST"/*; do
     if [[ -L "$entry" && ! -e "$entry" ]]; then
-        echo "Removing stale symlink: $entry"
-        rm -f "$entry"
+        target_link="$(readlink "$entry" || true)"
+        if [[ "$target_link" == *"$DOTFILES_DIR"* || "$target_link" == *"dotfiles/"* ]]; then
+            echo "Removing stale dotfiles symlink: $entry"
+            rm -f "$entry"
+        fi
     fi
 done
 
@@ -35,6 +38,10 @@ PACKAGES=()
 if [[ $# -gt 0 ]]; then
     for arg in "$@"; do
         pkg="${arg%/}"
+        if [[ -z "$pkg" || "$pkg" == *"/"* || "$pkg" == *".."* ]]; then
+            echo "Error: invalid package name '$arg'" >&2
+            exit 1
+        fi
         if [[ ! -d "$DOTFILES_DIR/$pkg" ]]; then
             echo "Error: package directory '$pkg' not found in $DOTFILES_DIR" >&2
             exit 1
