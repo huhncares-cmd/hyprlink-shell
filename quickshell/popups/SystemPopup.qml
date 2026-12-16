@@ -22,6 +22,8 @@ ColumnLayout {
     property string bgMessage: ""
     property int stubbornPid: -1
     readonly property var link: phone.bridge ?? ({})
+    // hyprlink-desktop listening on 0.0.0.0 is reachable from every network (incl. public Wi-Fi).
+    readonly property bool linkExposed: !!link.running && ["", "0.0.0.0", "::", "*"].indexOf(String(link.host ?? "0.0.0.0").trim()) >= 0
 
     function timeLabel(seconds: real): string {
         if (!seconds || seconds <= 0) return "";
@@ -269,8 +271,10 @@ ColumnLayout {
             Layout.fillWidth: true
             title: "Phone"
             icon: "󰄜"
-            tint: root.link.running ? Theme.accent : Theme.textMuted
-            subtitle: root.phone.bridge === undefined ? "Loading status…" : root.link.running ? ("Bridge active" + (root.link.version ? " · v" + root.link.version : "")) : "Bridge off"
+            tint: root.linkExposed ? Theme.warning : root.link.running ? Theme.accent : Theme.textMuted
+            subtitle: root.phone.bridge === undefined ? "Loading status…"
+                : root.link.running ? ("Bridge active" + (root.link.version ? " · v" + root.link.version : "") + (root.linkExposed ? " · all networks (restrict in ⚙)" : ""))
+                : "Bridge off"
             IconButton {
                 size: 26
                 iconSize: 13

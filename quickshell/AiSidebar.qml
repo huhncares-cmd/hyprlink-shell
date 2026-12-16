@@ -189,18 +189,37 @@ PanelWindow {
             }
         }
     }
+    // Turns started elsewhere (HyprLink phone app, desktop GUI) also write ai-live.json, including
+    // pending command confirmations, so watch it whenever the sidebar is open, not only while this
+    // sidebar is sending. The file is removed when a turn ends; then the final history is fetched once.
+    property bool remoteTurnActive: false
     FileView {
         id: liveView
         path: sidebar.liveFile
         printErrors: false
+        watchChanges: sidebar.isShowing
+        onFileChanged: reload()
         onLoaded: {
-            try { sidebar.applyState(JSON.parse(text())); } catch (e) {}
+            try {
+                const d = JSON.parse(text());
+                if (!sidebar.sending) sidebar.remoteTurnActive = true;
+                sidebar.applyState(d);
+            } catch (e) {}
+        }
+        onLoadFailed: {
+            if (sidebar.remoteTurnActive && !sidebar.sending) {
+                sidebar.remoteTurnActive = false;
+                sidebar.liveStatus = "";
+                sidebar.pendingConfirm = null;
+                statusCmd.exec(Theme.agent(["--status"]));
+            }
         }
     }
     Timer {
-        interval: 250
+        // Fast while streaming our own turn; a slower safety poll otherwise (inotify does the rest).
+        interval: sidebar.sending ? 250 : 1500
         repeat: true
-        running: sidebar.sending
+        running: sidebar.sending || sidebar.isShowing
         onTriggered: liveView.reload()
     }
     Timer {

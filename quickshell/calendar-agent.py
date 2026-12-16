@@ -363,7 +363,12 @@ def run_google_oauth_login() -> dict:
 # ---------------------------------------------------------------------------
 # Fetching & Syncing Across All Configured Accounts
 # ---------------------------------------------------------------------------
-def _validate_public_https_url(url: str) -> str:
+def _resolve_public_https(url: str) -> tuple[urllib.parse.ParseResult, str, int]:
+    """Validates an https:// URL and returns (parsed, pinned public IP, port).
+
+    Every resolved address must be globally routable; the first one is returned so the caller
+    connects to exactly the address that was checked (no second DNS lookup -> no DNS rebinding).
+    """
     import ipaddress
     import socket
 
@@ -375,7 +380,7 @@ def _validate_public_https_url(url: str) -> str:
     host = (parsed.hostname or "").strip().lower()
     if parsed.scheme != "https" or not host or not (1 <= port <= 65535):
         raise ValueError("Calendar URL must use https:// with a valid host")
-    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+    if host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".localhost")):
         raise ValueError("Localhost calendar URLs are not allowed")
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
@@ -383,6 +388,7 @@ def _validate_public_https_url(url: str) -> str:
         raise ValueError("Could not resolve calendar host") from exc
     if not infos:
         raise ValueError("Could not resolve calendar host")
+    pinned = ""
     for info in infos:
         addr_str = info[4][0].split("%")[0]
         try:
@@ -393,16 +399,36 @@ def _validate_public_https_url(url: str) -> str:
             ip = ip.ipv4_mapped
         if not ip.is_global or ip.is_multicast or ip.is_reserved:
             raise ValueError("Calendar URL must point to a public internet host")
+        pinned = pinned or str(ip)
+    return parsed, pinned, port
+
+
+def _validate_public_https_url(url: str) -> str:
+    _resolve_public_https(url)
     return url
 
 
-class _SafeHttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
-    max_redirections = 3
+def _pinned_https_connection(host: str, ip: str, port: int, timeout: float):
+    """HTTPSConnection that dials the pre-validated IP but verifies TLS and sends Host/SNI for `host`."""
+    import http.client
+    import socket
+    import ssl
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        resolved = urllib.parse.urljoin(req.full_url, newurl)
-        _validate_public_https_url(resolved)
-        return super().redirect_request(req, fp, code, msg, headers, resolved)
+    ctx = ssl.create_default_context()
+
+    class _Pinned(http.client.HTTPSConnection):
+        def connect(self) -> None:
+            raw = socket.create_connection((ip, self.port), self.timeout)
+            try:
+                self.sock = ctx.wrap_socket(raw, server_hostname=host)
+            except Exception:
+                raw.close()
+                raise
+
+    return _Pinned(host, port, timeout=timeout, context=ctx)
+
+
+_MAX_REDIRECTS = 3
 
 
 def _fetch_ical_url_or_path(url_or_path: str) -> str:
@@ -411,14 +437,29 @@ def _fetch_ical_url_or_path(url_or_path: str) -> str:
         source = "https://" + source[len("webcal://"):]
     if not source.startswith("https://"):
         raise ValueError("Calendar URL must use https:// (or webcal://)")
-    _validate_public_https_url(source)
-    opener = urllib.request.build_opener(_SafeHttpsRedirectHandler())
-    req = urllib.request.Request(source, headers={"User-Agent": "Quickshell-Calendar/1.0"})
-    with opener.open(req, timeout=15) as resp:
-        raw = resp.read(_MAX_HTTP_BYTES + 1)
-        if len(raw) > _MAX_HTTP_BYTES:
-            raise ValueError("Calendar feed exceeds 5 MiB limit")
-        return raw.decode("utf-8", errors="replace")
+    current = source
+    for _ in range(_MAX_REDIRECTS + 1):
+        parsed, ip, port = _resolve_public_https(current)
+        path = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+        conn = _pinned_https_connection(parsed.hostname or "", ip, port, timeout=15)
+        try:
+            conn.request("GET", path, headers={"User-Agent": "Quickshell-Calendar/1.0", "Accept-Encoding": "identity"})
+            resp = conn.getresponse()
+            if resp.status in (301, 302, 303, 307, 308):
+                location = resp.getheader("Location") or ""
+                if not location:
+                    raise ValueError("Calendar redirect without Location header")
+                current = urllib.parse.urljoin(current, location)  # re-validated and re-pinned next round
+                continue
+            if resp.status != 200:
+                raise ValueError(f"Calendar server returned HTTP {resp.status}")
+            raw = resp.read(_MAX_HTTP_BYTES + 1)
+            if len(raw) > _MAX_HTTP_BYTES:
+                raise ValueError("Calendar feed exceeds 5 MiB limit")
+            return raw.decode("utf-8", errors="replace")
+        finally:
+            conn.close()
+    raise ValueError("Too many calendar redirects")
 
 
 def _fetch_single_account(account: dict, oauth_client: dict, win_start: dt.datetime, win_end: dt.datetime) -> tuple[list[dict], str | None]:

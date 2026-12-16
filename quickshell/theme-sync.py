@@ -6,8 +6,10 @@
 """
 import colorsys
 import json
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageEnhance, ImageFilter
@@ -250,20 +252,24 @@ def write_hyprlock_bg_cache(img_path: Path) -> None:
             im = im.filter(ImageFilter.GaussianBlur(radius=1.8))
             im = ImageEnhance.Brightness(im).enhance(0.80)
             im = ImageEnhance.Contrast(im).enhance(1.04)
-            import tempfile
 
             fd, tmp_name = tempfile.mkstemp(prefix=".hyprlock-bg-", suffix=".jpg", dir=str(HYPRLOCK_BG_CACHE.parent))
             tmp = Path(tmp_name)
+            fd_owned = True  # until os.fdopen() takes ownership of the descriptor
             try:
                 os.fchmod(fd, 0o600)
                 with os.fdopen(fd, "wb") as fh:
+                    fd_owned = False
                     im.save(fh, format="JPEG", quality=92, optimize=True)
                 os.replace(tmp, HYPRLOCK_BG_CACHE)
-            except Exception:
+            except BaseException:
+                if fd_owned:
+                    os.close(fd)
                 tmp.unlink(missing_ok=True)
                 raise
-    except Exception:
-        pass
+    except Exception as exc:
+        # Best effort: hyprlock falls back to the raw wallpaper, but never hide the reason.
+        print(f"theme-sync: hyprlock background cache not written: {exc}", file=sys.stderr)
 
 
 def write_hyprlock_theme(p: dict, img_path: Path = WALLPAPER_PATH) -> None:
