@@ -17,9 +17,9 @@ function inline(raw, t) {
     const keep = html => "\u0000" + (stash.push(html) - 1) + "\u0000";
 
     text = text.replace(/``([^`]+)``|`([^`\n]+)`/g, (_, a, b) =>
-        keep(`<span style="font-family:'${t.fontMono}'; color:${t.accentCyan};">${escapeHtml(a !== undefined ? a : b)}</span>`));
+        keep(`<span style="font-family:'${t.fontMono}'; color:${t.tertiary};">${escapeHtml(a !== undefined ? a : b)}</span>`));
     text = text.replace(/\[([^\]]+)\]\(((?:https?|mailto):[^\s)]+)\)/g, (_, label, url) =>
-        keep(`<a href="${escapeHtml(url)}" style="color:${t.accent}; text-decoration:none;">${escapeHtml(label)}</a>`));
+        keep(`<a href="${escapeHtml(url)}" style="color:${t.primary}; text-decoration:none;">${escapeHtml(label)}</a>`));
     text = escapeHtml(text)
         .replace(/\*\*\*([^\n*]+)\*\*\*/g, "<b><i>$1</i></b>")
         .replace(/\*\*([^\n*]+)\*\*|__([^\n_]+)__/g, (_, a, b) => `<b>${a || b}</b>`)
@@ -31,7 +31,7 @@ function inline(raw, t) {
 
 function highlight(code, t) {
     const re = /(#[^\n]*|\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b(true|false|null|None|True|False|\d+(?:\.\d+)?)\b|\b(sudo|pacman|yay|systemctl|hyprctl|git|cd|ls|cat|grep|rg|find|echo|export|return|def|class|import|from|if|elif|else|for|while|try|except|with|as|async|await|function|const|let|var|fi|done|then|do)\b/g;
-    const colors = [t.textMuted, t.success, t.warning, t.accent];
+    const colors = [t.outline, t.secondary, t.tertiary, t.primary];
     let out = "", last = 0, m;
     while ((m = re.exec(code)) !== null) {
         out += escapeHtml(code.slice(last, m.index));
@@ -47,7 +47,7 @@ function richLines(lines, t) {
     const parts = [];
     let para = [];
     const flush = () => {
-        if (para.length) parts.push(`<p style="margin:0 0 6px 0; line-height:1.4;">${para.join("<br/>")}</p>`);
+        if (para.length) parts.push(`<p style="margin:0 0 6px 0; line-height:1.25;">${para.join("<br/>")}</p>`);
         para = [];
     };
     for (const line of lines) {
@@ -64,12 +64,14 @@ function richLines(lines, t) {
             flush();
             const indent = 4 + Math.min(4, Math.floor(m[1].length / 2)) * 14;
             const marker = m[4] ? m[4] + "." : m[3] !== undefined ? (m[3].trim() ? "☑" : "☐") : "•";
-            parts.push(`<p style="margin:1px 0 1px ${indent}px;"><span style="color:${t.textMuted};">${marker}</span>&nbsp; ${inline(m[5], t)}</p>`);
+            parts.push(`<p style="margin:1px 0 1px ${indent}px;"><span style="color:${t.textDim};">${marker}</span>&nbsp; ${inline(m[5], t)}</p>`);
             continue;
         }
         para.push(inline(line, t));
     }
     flush();
+    // No gap below the last paragraph
+    if (parts.length) parts.push(parts.pop().replace("margin:0 0 6px 0", "margin:0"));
     return parts.join("");
 }
 

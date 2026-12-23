@@ -1,60 +1,60 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Widgets
 import qs
 
-// Row with optional leading glyph, title/subtitle and trailing content (default property).
-Rectangle {
+// Row of a Group: optional leading icon or picture, title/subtitle, trailing content (default property).
+GroupRow {
     id: item
     property string icon: ""
-    property color iconColor: selected ? Theme.accent : Theme.textSecondary
+    property color iconColor: selected ? Theme.textOnPrimary : Theme.primary
+    property color dot: "transparent"
     property string thumbnail: ""
     property string title: ""
     property string subtitle: ""
+    property int titleSize: Theme.fontSize
     property bool selected: false
     property bool interactive: true
     default property alias trailing: trailingRow.data
-    readonly property bool hovered: ma.containsMouse
+    readonly property bool hovered: hover.hovered
+    readonly property color ink: selected ? Theme.textOnPrimary : Theme.text
     signal clicked()
     signal rightClicked()
 
-    implicitHeight: (subtitle !== "" || thumbnail !== "") ? 44 : 34
-    radius: Theme.radiusSmall
-    color: selected ? Theme.alpha(Theme.accent, 0.13) : (ma.containsMouse && interactive ? Theme.bgSurface : "transparent")
+    implicitHeight: Math.max(subtitle !== "" || thumbnail !== "" ? 54 : 46, trailingRow.implicitHeight + 10)
+    color: selected ? Theme.primary : base
     Behavior on color { ColorAnimation { duration: 120 } }
 
-    // Accent marker for the selected row.
+    HoverHandler { id: hover }
+
     Rectangle {
-        visible: item.selected
-        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-        width: 3
-        height: parent.height - 16
-        radius: 2
-        color: Theme.accent
+        anchors.fill: parent
+        topLeftRadius: item.topLeftRadius
+        topRightRadius: item.topRightRadius
+        bottomLeftRadius: item.bottomLeftRadius
+        bottomRightRadius: item.bottomRightRadius
+        color: item.ink
+        opacity: item.interactive && item.hovered ? 0.08 : 0
     }
 
     MouseArea {
-        id: ma
         anchors.fill: parent
-        hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: item.interactive ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: (m) => m.button === Qt.RightButton ? item.rightClicked() : item.clicked()
     }
 
     RowLayout {
-        anchors { fill: parent; leftMargin: 10; rightMargin: 8 }
-        spacing: 10
+        anchors { fill: parent; leftMargin: 16; rightMargin: 10 }
+        spacing: 12
 
-        Rectangle {
+        ClippingRectangle {
             visible: item.thumbnail !== "" && thumbImg.status === Image.Ready
-            Layout.preferredWidth: 30
-            Layout.preferredHeight: 30
-            Layout.alignment: Qt.AlignVCenter
-            radius: 6
-            color: Theme.bgSurface
-            border.width: 1
-            border.color: Theme.borderSubtle
-            clip: true
+            Layout.preferredWidth: 38
+            Layout.preferredHeight: 38
+            Layout.leftMargin: -6
+            radius: 12
+            color: Theme.containerHighest
 
             Image {
                 id: thumbImg
@@ -62,17 +62,17 @@ Rectangle {
                 source: item.thumbnail
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
-                cache: true
-                smooth: true
-                sourceSize: Qt.size(60, 60)
+                sourceSize: Qt.size(76, 76)
             }
         }
+
+        Rectangle { visible: item.dot.a > 0; implicitWidth: 12; implicitHeight: 12; radius: 6; color: item.dot }
 
         Icon {
             visible: item.icon !== "" && !(item.thumbnail !== "" && thumbImg.status === Image.Ready)
             icon: item.icon
+            size: 21
             color: item.iconColor
-            Layout.preferredWidth: 18
         }
 
         ColumnLayout {
@@ -81,15 +81,16 @@ Rectangle {
             UiText {
                 Layout.fillWidth: true
                 text: item.title
+                size: item.titleSize
                 strong: item.selected
-                color: item.selected ? Theme.textPrimary : Theme.textSecondary
+                color: item.ink
             }
             UiText {
                 Layout.fillWidth: true
                 visible: item.subtitle !== ""
                 text: item.subtitle
-                muted: true
                 small: true
+                color: item.selected ? Theme.textOnPrimary : Theme.textDim
             }
         }
 

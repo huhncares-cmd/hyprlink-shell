@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 import qs
 import qs.ui
 
@@ -40,21 +41,14 @@ ColumnLayout {
         }
     }
 
-    SectionHeader {
-        Layout.fillWidth: true
+    Title {
         title: "Wallpaper"
-        icon: "󰸉"
-        UiText { text: "Dynamic palette"; muted: true; small: true }
-        Toggle {
-            checked: Theme.colorMode === "dynamic"
-            onToggled: (v) => Theme.setColorMode(v ? "dynamic" : "default")
-        }
         IconButton {
-            icon: "󰒝"
+            icon: "shuffle"
             onClicked: if (root.files.length) root.apply(root.files[Math.floor(Math.random() * root.files.length)])
         }
         IconButton {
-            icon: "󰉋"
+            icon: "folder_open"
             onClicked: {
                 Theme.closePopup();
                 Quickshell.execDetached(["nautilus", root.dir]);
@@ -63,11 +57,10 @@ ColumnLayout {
     }
 
     GridLayout {
-        id: grid
         Layout.fillWidth: true
         columns: 3
-        columnSpacing: 8
-        rowSpacing: 8
+        columnSpacing: 6
+        rowSpacing: 6
 
         Repeater {
             model: root.files
@@ -77,20 +70,31 @@ ColumnLayout {
                 readonly property bool chosen: root.current === modelData
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                implicitHeight: 86
-                radius: Theme.radiusSmall
-                color: Theme.bgSurface
-                border.width: chosen ? 2 : 0
-                border.color: Theme.accent
-                clip: true
+                implicitHeight: 94
+                radius: 22
+                color: chosen ? Theme.primary : "transparent"
 
-                Image {
-                    anchors { fill: parent; margins: tile.chosen ? 2 : 0 }
-                    source: "file://" + root.dir + "/" + tile.modelData
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    sourceSize { width: 240; height: 140 }
-                    opacity: tileMa.containsMouse || tile.chosen ? 1 : 0.85
+                ClippingRectangle {
+                    anchors { fill: parent; margins: tile.chosen ? 4 : 0 }
+                    radius: tile.chosen ? 18 : tileMa.containsMouse ? 28 : 22
+                    color: Theme.containerHigh
+                    Behavior on radius { NumberAnimation { duration: 140 } }
+                    Image {
+                        anchors.fill: parent
+                        source: "file://" + root.dir + "/" + tile.modelData
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        sourceSize { width: 320; height: 190 }
+                    }
+                }
+                Rectangle {
+                    visible: tile.chosen
+                    anchors { right: parent.right; bottom: parent.bottom; margins: 8 }
+                    width: 28
+                    height: 28
+                    radius: 14
+                    color: Theme.primary
+                    Icon { anchors.centerIn: parent; icon: "check"; size: 18; color: Theme.textOnPrimary }
                 }
                 MouseArea {
                     id: tileMa
@@ -99,6 +103,19 @@ ColumnLayout {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.apply(tile.modelData)
                 }
+            }
+        }
+    }
+
+    Group {
+        ListItem {
+            title: "Colours from the wallpaper"
+            subtitle: "For the bar, windows, lock screen and phone"
+            icon: "palette"
+            interactive: false
+            Toggle {
+                checked: Theme.colorMode === "dynamic"
+                onToggled: (v) => Theme.setColorMode(v ? "dynamic" : "default")
             }
         }
     }

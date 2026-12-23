@@ -17,6 +17,13 @@ Singleton {
     property var cachedWorkspaces: ({})
     property bool workspacesFocusSave: false
 
+    // The assistant is switched on and off in HyprLink (settings, tray icon, command line).
+    property bool aiEnabled: false
+    onAiEnabledChanged: if (!aiEnabled) closeAiSidebar()
+    onCachedPhoneStatusChanged: {
+        if (typeof cachedPhoneStatus.ai_enabled === "boolean") aiEnabled = cachedPhoneStatus.ai_enabled;
+    }
+
     function togglePopup(name: string, screen: var) {
         if (activePopup === name && activeScreen === screen) {
             activePopup = "";
@@ -36,6 +43,7 @@ Singleton {
     }
 
     function toggleAiSidebar(screen: var) {
+        if (!aiEnabled) return;
         if (aiSidebarOpen && (screen === null || aiSidebarScreen === screen)) {
             aiSidebarOpen = false;
             return;
@@ -49,37 +57,74 @@ Singleton {
         aiSidebarOpen = false;
     }
 
-    // ---- palette (live-updated from palette.json) ------------------------
+    // ---- colours: Material 3 roles from palette.json (theme-sync.py) -----------
+    // Names follow Material; "on…" would read as a signal handler in QML, hence text….
     property string colorMode: "default"
-    property color bgBase: "#101216"
-    property color bgSurface: "#191d24"
-    property color bgElevated: "#222731"
-    property color bgHover: "#2b3240"
-    property color bgActive: "#343c4d"
-    property color borderSubtle: "#2b3240"
-    property color borderFocus: "#414b5f"
-    property color textPrimary: "#f2f4f8"
-    property color textSecondary: "#c4cad6"
-    property color textMuted: "#858e9e"
-    property color accent: "#7aa2f7"
-    property color accentSoft: "#233252"
-    property color accentCyan: "#7dcfff"
-    readonly property color success: "#73daca"
-    readonly property color warning: "#e0af68"
-    readonly property color danger: "#f7768e"
+    property color surface: "#131318"
+    property color containerLowest: "#0e0e13"
+    property color containerLow: "#1b1b21"
+    property color container: "#1f1f25"
+    property color containerHigh: "#2a292f"
+    property color containerHighest: "#35343a"
+    property color text: "#e4e1e9"
+    property color textDim: "#c7c5d0"
+    property color outline: "#918f9a"
+    property color outlineVariant: "#46464f"
+    property color primary: "#c1c1ff"
+    property color textOnPrimary: "#2a2a60"
+    property color primaryContainer: "#414178"
+    property color textOnPrimaryContainer: "#e1dfff"
+    property color secondaryContainer: "#45455a"
+    property color textOnSecondaryContainer: "#e1e0f9"
+    property color secondary: "#c5c4dd"
+    property color tertiary: "#e8b9d0"
+    property color tertiaryContainer: "#5f3c4e"
+    property color textOnTertiaryContainer: "#ffd8e8"
+    property color error: "#ffb4ab"
+    property color errorContainer: "#93000a"
+    property color textOnErrorContainer: "#ffdad6"
 
-    readonly property string fontSans: "Adwaita Sans"
+    readonly property var roles: ({
+        surface: "surface", surfaceContainerLowest: "containerLowest", surfaceContainerLow: "containerLow",
+        surfaceContainer: "container", surfaceContainerHigh: "containerHigh", surfaceContainerHighest: "containerHighest",
+        onSurface: "text", onSurfaceVariant: "textDim", outline: "outline", outlineVariant: "outlineVariant",
+        primary: "primary", onPrimary: "textOnPrimary", primaryContainer: "primaryContainer", onPrimaryContainer: "textOnPrimaryContainer",
+        secondary: "secondary", tertiary: "tertiary", secondaryContainer: "secondaryContainer", onSecondaryContainer: "textOnSecondaryContainer",
+        tertiaryContainer: "tertiaryContainer", onTertiaryContainer: "textOnTertiaryContainer",
+        error: "error", errorContainer: "errorContainer", onErrorContainer: "textOnErrorContainer"
+    })
+
+    // ---- type and shape -------------------------------------------------------
+    readonly property string fontSans: textFont.name
+    readonly property string fontIcons: iconFont.name
     readonly property string fontMono: "JetBrainsMono Nerd Font"
-    readonly property int fontSize: 13
-    readonly property int fontSmall: 11
+    readonly property int fontSize: 14
+    readonly property int fontSmall: 12
 
     readonly property int barHeight: 46
-    readonly property int radiusSmall: 8
-    readonly property int radiusMedium: 12
-    readonly property int radiusLarge: 16
+    readonly property int radiusOuter: 28   // windows, sheets
+    readonly property int radiusGroup: 22   // first and last row of a group
+    readonly property int radiusInner: 6    // where two rows of a group meet
+
+    FontLoader { id: textFont; source: root.script("fonts/GoogleSansFlex.ttf") }
+    FontLoader { id: iconFont; source: root.script("fonts/HyprLinkIcons.otf") }
+
+    // Axes of Google Sans Flex. Titles are rounder (ROND) than running text.
+    function axes(size: real, weight: real, round: real): var {
+        return { "wght": weight, "ROND": round, "opsz": Math.max(12, Math.min(36, size)) };
+    }
 
     function alpha(c: color, a: real): color {
         return Qt.rgba(c.r, c.g, c.b, a);
+    }
+
+    function wifiIcon(strength: real): string {
+        return strength >= 0.75 ? "signal_wifi_4_bar" : "network_wifi_" + (strength >= 0.5 ? 3 : strength >= 0.25 ? 2 : 1) + "_bar";
+    }
+    function batteryIcon(percent: int, charging: bool): string {
+        if (charging) return "battery_charging_full";
+        if (percent <= 10) return "battery_alert";
+        return percent >= 95 ? "battery_full" : "battery_" + Math.min(6, Math.floor(percent / 14)) + "_bar";
     }
 
     // Command helpers for the Python backends next to this file
@@ -101,10 +146,8 @@ Singleton {
     function applyPalette(raw: string) {
         try {
             const p = JSON.parse(raw);
-            const keys = ["bgBase", "bgSurface", "bgElevated", "bgHover", "bgActive", "borderSubtle", "borderFocus",
-                          "textPrimary", "textSecondary", "textMuted", "accent", "accentSoft", "accentCyan"];
-            for (const k of keys) {
-                if (p[k]) root[k] = p[k];
+            for (const role in root.roles) {
+                if (p[role]) root[root.roles[role]] = p[role];
             }
             if (p.mode) root.colorMode = p.mode;
         } catch (e) {
@@ -128,11 +171,30 @@ Singleton {
         onLoaded: root.applyPalette(text())
     }
 
-    // theme-sync replaces the file atomically, which a plain inotify watch can miss
+    FileView {
+        id: aiSwitchFile
+        path: root.cachedPhoneStatus.ai_switch_file || ""
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const on = JSON.parse(text()).ai_enabled;
+                if (typeof on === "boolean") root.aiEnabled = on && root.cachedPhoneStatus.ai_available !== false;
+            } catch (e) {
+                // keep the current state on a half-written file
+            }
+        }
+    }
+
+    // Both files are replaced atomically, which a plain inotify watch can miss
     Timer {
         interval: 3000
         running: true
         repeat: true
-        onTriggered: paletteFile.reload()
+        onTriggered: {
+            paletteFile.reload();
+            if (aiSwitchFile.path) aiSwitchFile.reload();
+        }
     }
 }

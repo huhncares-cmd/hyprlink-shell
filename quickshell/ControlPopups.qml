@@ -20,10 +20,10 @@ PanelWindow {
     visible: isShowing
     anchors { top: true; right: true }
     margins {
-        top: 6
+        top: 4
         right: (mode === "calendar" || mode === "media") ? Math.max(12, Math.floor((screenWidth - implicitWidth) / 2)) : 12
     }
-    implicitWidth: ({ wallpaper: 500, calendar: 440, workspaces: 430, media: 380 })[mode] ?? 360
+    implicitWidth: ({ wallpaper: 520, calendar: 440, workspaces: 440 })[mode] ?? 388
     implicitHeight: card.height + 8
     exclusiveZone: 0
     color: "transparent"
@@ -42,15 +42,15 @@ PanelWindow {
     Rectangle {
         id: card
         width: parent.width
-        height: Math.min(loader.implicitHeight + 32, win.screenHeight - 72)
-        radius: Theme.radiusLarge
-        color: Theme.alpha(Theme.bgBase, 0.97)
+        height: Math.min(loader.implicitHeight + 28, win.screenHeight - 72)
+        radius: Theme.radiusOuter
+        color: Theme.surface
+        // Barely visible on a wallpaper, but separates the window from a black one behind it
         border.width: 1
-        border.color: Theme.alpha(Theme.borderFocus, 0.6)
-        clip: true
+        border.color: Theme.containerHigh
 
         Flickable {
-            anchors { fill: parent; margins: 16 }
+            anchors { fill: parent; margins: 14 }
             contentWidth: width
             contentHeight: loader.implicitHeight
             boundsBehavior: Flickable.StopAtBounds

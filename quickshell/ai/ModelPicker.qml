@@ -8,27 +8,24 @@ import qs.ui
 ColumnLayout {
     id: picker
     required property var sidebar
+    property real maxHeight: 300
     spacing: 6
 
-    SectionHeader {
-        Layout.fillWidth: true
-        title: "Model"
-        icon: "󰚩"
-        UiText { text: picker.sidebar.providerLabel(picker.sidebar.provider); muted: true; small: true }
+    Heading {
+        title: "Models from " + picker.sidebar.providerLabel(picker.sidebar.provider)
         IconButton {
-            icon: picker.sidebar.modelsBusy ? "󰔟" : "󰑐"
+            icon: picker.sidebar.modelsBusy ? "hourglass_empty" : "refresh"
             onClicked: picker.sidebar.refreshModels()
         }
     }
 
     ScrollArea {
         Layout.fillWidth: true
-        maxHeight: 300
+        maxHeight: picker.maxHeight
         Repeater {
             model: picker.sidebar.models[picker.sidebar.provider] || []
             delegate: ListItem {
                 required property var modelData
-                Layout.fillWidth: true
                 title: modelData.label || modelData.id
                 subtitle: modelData.label && modelData.label !== modelData.id ? modelData.id : ""
                 selected: modelData.id === picker.sidebar.model

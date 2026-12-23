@@ -41,22 +41,14 @@ ColumnLayout {
         onTriggered: if (panel.query) search.exec(Theme.agent(["--sessions", "--query=" + panel.query]))
     }
 
-    RowLayout {
+    TextField {
         Layout.fillWidth: true
-        TextField {
-            id: searchField
-            Layout.fillWidth: true
-            placeholder: "Search chats"
-            onEdited: (t) => { panel.query = t.trim(); debounce.restart(); }
-        }
-        Button {
-            text: "New Chat"
-            primary: true
-            onClicked: panel.sidebar.sessionAction(["--session-new"])
-        }
+        placeholder: "Search chats"
+        onEdited: (t) => { panel.query = t.trim(); debounce.restart(); }
     }
 
     UiText {
+        Layout.leftMargin: 8
         visible: list.count === 0
         text: panel.query ? "No matches" : "No chats yet"
         muted: true
@@ -67,11 +59,14 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        spacing: 2
+        spacing: 3
         model: panel.query ? panel.results : panel.sidebar.sessions
         delegate: ListItem {
             id: row
             required property var modelData
+            required property int index
+            first: index === 0
+            last: index === list.count - 1
             width: list.width
             title: modelData.title || "New Chat"
             subtitle: modelData.match || modelData.preview || ""
@@ -82,7 +77,7 @@ ColumnLayout {
             // Inline rename (pencil or right click): Enter saves, Esc / focus loss cancels.
             TextField {
                 parent: row
-                anchors { fill: parent; margins: 3 }
+                anchors { fill: parent; margins: 5 }
                 visible: panel.editingId === row.modelData.id
                 text: row.modelData.title || ""
                 onVisibleChanged: if (visible) { text = row.modelData.title || ""; input.selectAll(); focusInput(); }
@@ -91,19 +86,19 @@ ColumnLayout {
                 onFocusLost: if (panel.editingId === row.modelData.id) panel.editingId = ""
             }
 
-            UiText { visible: !row.hovered; text: panel.ago(row.modelData.updated || 0); muted: true; small: true }
+            UiText { visible: !row.hovered; text: panel.ago(row.modelData.updated || 0); size: 13; color: row.selected ? Theme.textOnPrimary : Theme.textDim }
             IconButton {
                 visible: row.hovered
-                size: 24
-                iconSize: 12
-                icon: "󰏫"
+                size: 32
+                icon: "edit"
+                ink: row.selected ? Theme.textOnPrimary : Theme.textDim
                 onClicked: panel.editingId = row.modelData.id
             }
             IconButton {
                 visible: row.hovered
-                size: 24
-                iconSize: 12
-                icon: "󰆴"
+                size: 32
+                icon: "delete_outline"
+                ink: row.selected ? Theme.textOnPrimary : Theme.textDim
                 danger: true
                 onClicked: {
                     panel.sidebar.sessionAction(["--session-delete", row.modelData.id], true);

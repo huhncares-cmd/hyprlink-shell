@@ -18,9 +18,6 @@ ColumnLayout {
     Component.onCompleted: if (device) device.scannerEnabled = true
     Component.onDestruction: if (device) device.scannerEnabled = false
 
-    function signalIcon(s: real): string {
-        return s >= 0.75 ? "󰤨" : s >= 0.5 ? "󰤥" : s >= 0.25 ? "󰤢" : "󰤟";
-    }
     function isOpen(net: var): bool {
         return net.security === WifiSecurityType.Open || net.security === WifiSecurityType.Owe;
     }
@@ -40,70 +37,47 @@ ColumnLayout {
         }
     }
 
-    SectionHeader {
-        Layout.fillWidth: true
+    Title {
         title: "Wi-Fi"
-        icon: "󰤨"
         Toggle {
             checked: Networking.wifiEnabled
             onToggled: (v) => Networking.wifiEnabled = v
         }
     }
 
-    ColumnLayout {
-        Layout.fillWidth: true
+    Group {
         visible: root.passwordTarget !== null
-        spacing: 6
-
-        UiText {
-            Layout.fillWidth: true
-            text: root.passwordTarget ? "Password for \"" + root.passwordTarget.name + "\"" : ""
-            muted: true
-        }
-        TextField {
-            id: psk
-            Layout.fillWidth: true
-            password: true
-            placeholder: "Password"
-            onAccepted: root.connectWithPassword()
-        }
-        RowLayout {
-            Layout.alignment: Qt.AlignRight
-            Button { text: "Cancel"; onClicked: { root.passwordTarget = null; psk.text = ""; } }
-            Button { text: "Connect"; primary: true; onClicked: root.connectWithPassword() }
+        GroupBox {
+            UiText { Layout.fillWidth: true; text: root.passwordTarget ? "Password for " + root.passwordTarget.name : ""; strong: true }
+            TextField { id: psk; Layout.fillWidth: true; password: true; placeholder: "Password"; onAccepted: root.connectWithPassword() }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Button { Layout.fillWidth: true; text: "Cancel"; onClicked: { root.passwordTarget = null; psk.text = ""; } }
+                Button { Layout.fillWidth: true; text: "Connect"; primary: true; onClicked: root.connectWithPassword() }
+            }
         }
     }
 
-    Card {
-        Layout.fillWidth: true
+    Group {
         visible: root.forgetTarget !== null
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            UiText {
-                Layout.fillWidth: true
-                text: root.forgetTarget ? "Forget Wi-Fi \"" + root.forgetTarget.name + "\"?" : ""
-                strong: true
-            }
-            UiText {
-                Layout.fillWidth: true
-                text: "The saved password and profile will be removed."
-                small: true
-                muted: true
-            }
+        GroupBox {
+            spacing: 6
+            UiText { Layout.fillWidth: true; text: root.forgetTarget ? "Forget " + root.forgetTarget.name + "?" : ""; strong: true }
+            UiText { Layout.fillWidth: true; text: "The saved password is removed as well."; muted: true; wrapMode: Text.WordWrap }
             RowLayout {
-                Layout.alignment: Qt.AlignRight
+                Layout.fillWidth: true
+                Layout.topMargin: 4
                 spacing: 6
-                Button { text: "Cancel"; onClicked: root.forgetTarget = null }
-                Button { text: "Forget"; icon: "󰆴"; danger: true; onClicked: root.confirmForget() }
+                Button { Layout.fillWidth: true; text: "Cancel"; onClicked: root.forgetTarget = null }
+                Button { Layout.fillWidth: true; text: "Forget"; danger: true; onClicked: root.confirmForget() }
             }
         }
     }
 
     ScrollArea {
         Layout.fillWidth: true
-        maxHeight: 340
+        maxHeight: 380
 
         Repeater {
             model: !root.device || !Networking.wifiEnabled ? [] : root.device.networks.values
@@ -113,25 +87,23 @@ ColumnLayout {
             delegate: ListItem {
                 id: netItem
                 required property var modelData
-                Layout.fillWidth: true
-                icon: root.signalIcon(modelData.signalStrength)
+                icon: Theme.wifiIcon(modelData.signalStrength)
+                iconColor: selected ? Theme.textOnPrimary : modelData.known ? Theme.primary : Theme.textDim
                 title: modelData.name
                 subtitle: modelData.stateChanging ? "Connecting…" : modelData.connected ? "Connected" : modelData.known ? "Saved" : ""
                 selected: modelData.connected
 
                 Icon {
                     visible: !root.isOpen(netItem.modelData)
-                    icon: "󰌾"
-                    size: 12
-                    color: Theme.textMuted
+                    icon: "lock"
+                    size: 16
+                    color: netItem.selected ? Theme.textOnPrimary : Theme.textDim
                 }
-
                 IconButton {
                     visible: netItem.modelData.known || netItem.modelData.connected
-                    icon: "󰆴"
-                    size: 26
-                    iconSize: 13
+                    icon: "delete_outline"
                     danger: true
+                    ink: netItem.selected ? Theme.textOnPrimary : Theme.textDim
                     onClicked: {
                         root.passwordTarget = null;
                         root.forgetTarget = netItem.modelData;
@@ -152,6 +124,7 @@ ColumnLayout {
     }
 
     UiText {
+        Layout.leftMargin: 8
         visible: !Networking.wifiEnabled
         text: "Wi-Fi is turned off"
         muted: true

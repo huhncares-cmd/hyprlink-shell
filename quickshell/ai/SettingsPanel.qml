@@ -1,11 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 import qs
 import qs.ui
 
-// Provider, credentials and the assistant's Markdown memory.
+// Provider and credentials.
 ColumnLayout {
     id: panel
     required property var sidebar
@@ -29,113 +28,61 @@ ColumnLayout {
     }
     Component.onCompleted: editProviderChanged()
 
-    SectionHeader { Layout.fillWidth: true; title: "Provider"; icon: "󰒋" }
+    Heading { title: "Provider" }
 
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 4
+    Group {
         Repeater {
             model: ["openai_oauth", "openai_api", "gemini_api", "custom"]
-            delegate: Rectangle {
-                id: tab
+            delegate: ListItem {
                 required property string modelData
-                readonly property bool current: panel.editProvider === modelData
+                title: panel.sidebar.providerLabel(modelData)
+                subtitle: ({ openai_oauth: "With your ChatGPT account", openai_api: "API key", gemini_api: "API key", custom: "Any server that speaks the OpenAI API, also local ones" })[modelData]
+                selected: panel.editProvider === modelData
+                onClicked: panel.editProvider = modelData
+            }
+        }
+    }
+
+    Group {
+        GroupBox {
+            RowLayout {
                 Layout.fillWidth: true
-                implicitHeight: 30
-                radius: Theme.radiusSmall
-                color: current ? Theme.bgElevated : (tabMa.containsMouse ? Theme.bgSurface : "transparent")
+                visible: panel.editProvider === "openai_oauth"
+                spacing: 8
                 UiText {
-                    anchors.centerIn: parent
-                    text: panel.sidebar.providerLabel(tab.modelData)
-                    strong: tab.current
-                    color: tab.current ? Theme.textPrimary : Theme.textSecondary
+                    Layout.fillWidth: true
+                    text: panel.sidebar.oauth.connected ? panel.sidebar.oauth.email + (panel.sidebar.oauth.plan ? " (" + panel.sidebar.oauth.plan + ")" : "") : "Not signed in"
+                    muted: !panel.sidebar.oauth.connected
                 }
-                MouseArea {
-                    id: tabMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: panel.editProvider = tab.modelData
+                Button {
+                    text: panel.sidebar.oauthBusy ? "Waiting for the browser" : (panel.sidebar.oauth.connected ? "Switch account" : "Sign in")
+                    busy: panel.sidebar.oauthBusy
+                    onClicked: panel.sidebar.oauthLogin()
                 }
             }
-        }
-    }
-
-    ColumnLayout {
-        Layout.fillWidth: true
-        visible: panel.editProvider === "openai_oauth"
-        spacing: 6
-        UiText {
-            Layout.fillWidth: true
-            text: panel.sidebar.oauth.connected ? "Signed in as " + panel.sidebar.oauth.email + (panel.sidebar.oauth.plan ? " (" + panel.sidebar.oauth.plan + ")" : "") : "Not signed in"
-            muted: !panel.sidebar.oauth.connected
-        }
-        Button {
-            text: panel.sidebar.oauthBusy ? "Waiting for browser…" : (panel.sidebar.oauth.connected ? "Switch account" : "Sign in with OpenAI")
-            busy: panel.sidebar.oauthBusy
-            onClicked: panel.sidebar.oauthLogin()
-        }
-    }
-
-    TextField {
-        id: keyField
-        Layout.fillWidth: true
-        visible: panel.editProvider !== "openai_oauth"
-        placeholder: "API Key"
-        password: true
-        mono: true
-    }
-
-    TextField {
-        id: urlField
-        Layout.fillWidth: true
-        visible: panel.editProvider === "custom"
-        placeholder: "Base URL, e.g. https://api.moonshot.ai/v1"
-        mono: true
-    }
-
-    TextField {
-        id: modelField
-        Layout.fillWidth: true
-        placeholder: "Model ID"
-        mono: true
-        onAccepted: panel.save()
-    }
-
-    RowLayout {
-        Layout.fillWidth: true
-        Item { Layout.fillWidth: true }
-        Button { text: "Save"; primary: true; onClicked: panel.save() }
-    }
-
-    Divider {}
-
-    SectionHeader {
-        Layout.fillWidth: true
-        title: "Memory"
-        icon: "󰠮"
-        UiText { text: panel.sidebar.memories.length + " files in ~/ai-memory"; muted: true; small: true }
-        IconButton { icon: "󰉋"; onClicked: Quickshell.execDetached(["xdg-open", Quickshell.env("HOME") + "/ai-memory"]) }
-    }
-
-    Repeater {
-        model: panel.sidebar.memories
-        delegate: ListItem {
-            id: memRow
-            required property var modelData
-            Layout.fillWidth: true
-            title: modelData.title || modelData.filename
-            subtitle: modelData.filename + " · " + (modelData.updated_at || "")
-            onClicked: Quickshell.execDetached(["xdg-open", Quickshell.env("HOME") + "/ai-memory/" + modelData.filename])
-
-            IconButton {
-                visible: memRow.hovered
-                size: 24
-                iconSize: 12
-                icon: "󰆴"
-                danger: true
-                onClicked: panel.sidebar.sessionAction(["--delete-memory", memRow.modelData.filename], true)
+            TextField {
+                id: keyField
+                Layout.fillWidth: true
+                visible: panel.editProvider !== "openai_oauth"
+                placeholder: "API key"
+                password: true
+                mono: true
             }
+            TextField {
+                id: urlField
+                Layout.fillWidth: true
+                visible: panel.editProvider === "custom"
+                placeholder: "Address, e.g. http://127.0.0.1:11434/v1"
+                mono: true
+            }
+            TextField {
+                id: modelField
+                Layout.fillWidth: true
+                placeholder: "Model ID"
+                mono: true
+                onAccepted: panel.save()
+            }
+            Button { Layout.fillWidth: true; implicitHeight: 42; text: "Save"; primary: true; onClicked: panel.save() }
         }
     }
 }

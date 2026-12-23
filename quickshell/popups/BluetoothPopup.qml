@@ -14,13 +14,11 @@ ColumnLayout {
     Component.onCompleted: if (adapter && adapter.enabled) adapter.discovering = true
     Component.onDestruction: if (adapter && adapter.enabled) adapter.discovering = false
 
-    SectionHeader {
-        Layout.fillWidth: true
+    Title {
         title: "Bluetooth"
-        icon: "󰂯"
         IconButton {
             visible: root.adapter && root.adapter.enabled
-            icon: root.adapter && root.adapter.discovering ? "󰑓" : "󰑐"
+            icon: root.adapter && root.adapter.discovering ? "bluetooth_searching" : "refresh"
             active: root.adapter && root.adapter.discovering
             onClicked: root.adapter.discovering = !root.adapter.discovering
         }
@@ -32,7 +30,7 @@ ColumnLayout {
 
     ScrollArea {
         Layout.fillWidth: true
-        maxHeight: 340
+        maxHeight: 380
 
         Repeater {
             model: Bluetooth.devices.values
@@ -41,11 +39,11 @@ ColumnLayout {
 
             delegate: ListItem {
                 required property var modelData
-                Layout.fillWidth: true
-                icon: modelData.connected ? "󰂱" : "󰂯"
+                icon: modelData.connected ? "bluetooth_connected" : "bluetooth"
+                iconColor: selected ? Theme.textOnPrimary : modelData.paired ? Theme.primary : Theme.textDim
                 title: modelData.name || modelData.deviceName
                 subtitle: (modelData.connected ? "Connected" : modelData.paired ? "Paired" : "")
-                    + (modelData.batteryAvailable && modelData.battery > 0 ? " · " + Math.round(modelData.battery * 100) + " %" : "")
+                    + (modelData.batteryAvailable && modelData.battery > 0 ? ", " + Math.round(modelData.battery * 100) + "% battery" : "")
                 selected: modelData.connected
                 onClicked: {
                     if (modelData.connected) {
@@ -59,5 +57,12 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    UiText {
+        Layout.leftMargin: 8
+        visible: !root.adapter || !root.adapter.enabled
+        text: "Bluetooth is turned off"
+        muted: true
     }
 }

@@ -22,7 +22,7 @@ PanelWindow {
 
     anchors { top: true; left: true; right: true }
     implicitHeight: Theme.barHeight + 8
-    exclusiveZone: Theme.barHeight + 4
+    exclusiveZone: Theme.barHeight
     color: "transparent"
     WlrLayershell.namespace: "quickshell-bar"
     WlrLayershell.layer: WlrLayer.Top
@@ -75,28 +75,28 @@ PanelWindow {
     PwObjectTracker { objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource] }
     SystemClock { id: clock; precision: SystemClock.Minutes }
 
-    Rectangle {
-        anchors { fill: parent; topMargin: 6; bottomMargin: 2; leftMargin: 12; rightMargin: 12 }
-        radius: Theme.radiusMedium
-        color: Theme.alpha(Theme.bgBase, 0.92)
-        border.width: 1
-        border.color: Theme.alpha(Theme.borderSubtle, 0.8)
+    Item {
+        anchors { fill: parent; topMargin: 8; bottomMargin: 8; leftMargin: 12; rightMargin: 12 }
 
         // ---------------------------------------------------------- left
         RowLayout {
-            anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
-            spacing: 10
+            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+            spacing: 8
 
-            BarPill {
-                icon: "󰣇"
-                iconColor: Theme.accent
-                active: Theme.aiSidebarOpen && Theme.aiSidebarScreen === bar.targetScreen
-                onClicked: (m) => m.button === Qt.RightButton
-                    ? Quickshell.execDetached(["ulauncher-toggle"])
-                    : Theme.toggleAiSidebar(bar.targetScreen)
+            // Assistant (right click: app launcher), only while it is switched on in HyprLink
+            BarIsland {
+                visible: Theme.aiEnabled
+                BarPill {
+                    icon: "chat_bubble"
+                    active: Theme.aiSidebarOpen && Theme.aiSidebarScreen === bar.targetScreen
+                    onClicked: (m) => m.button === Qt.RightButton
+                        ? Quickshell.execDetached(["ulauncher-toggle"])
+                        : Theme.toggleAiSidebar(bar.targetScreen)
+                }
             }
 
-            BarGroup {
+            BarIsland {
+                spacing: 3
                 Repeater {
                     model: {
                         const name = bar.monitor ? bar.monitor.name : "";
@@ -128,39 +128,25 @@ PanelWindow {
                         return ids.sort((a, b) => a - b);
                     }
 
-                    delegate: Item {
+                    // Filled = you are here, raised = has windows, flat = empty.
+                    delegate: Rectangle {
                         id: chip
                         required property int modelData
                         readonly property bool current: bar.activeWorkspace === modelData
                         readonly property bool occupied: Hyprland.workspaces.values.some(w => w.id === modelData && w.toplevels.values.length > 0)
 
-                        implicitWidth: current ? 34 : 26
-                        implicitHeight: 26
-                        Behavior on implicitWidth { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        implicitWidth: current ? 44 : 30
+                        implicitHeight: 30
+                        radius: 15
+                        color: current ? Theme.primary : wsMa.containsMouse ? Theme.containerHighest : occupied ? Theme.containerHigh : "transparent"
+                        Behavior on implicitWidth { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
+                        Behavior on color { ColorAnimation { duration: 140 } }
 
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 13
-                            color: chip.current ? Theme.accent : (wsMa.containsMouse ? Theme.bgHover : "transparent")
-                            Behavior on color { ColorAnimation { duration: 140 } }
-                        }
-                        // Icon centres the glyph's ink, so single digits sit exactly in the middle.
-                        Icon {
+                        UiText {
                             anchors.centerIn: parent
-                            icon: String(chip.modelData)
-                            size: 13
-                            font.family: Theme.fontSans
-                            font.weight: chip.current || chip.occupied ? Font.DemiBold : Font.Normal
-                            color: chip.current ? Theme.bgBase : (chip.occupied ? Theme.textPrimary : Theme.textMuted)
-                        }
-                        // Dot = workspace has windows.
-                        Rectangle {
-                            visible: chip.occupied && !chip.current
-                            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 2 }
-                            width: 4
-                            height: 4
-                            radius: 2
-                            color: Theme.accent
+                            text: String(chip.modelData)
+                            strong: chip.current || chip.occupied
+                            color: chip.current ? Theme.textOnPrimary : chip.occupied ? Theme.text : Theme.outline
                         }
                         MouseArea {
                             id: wsMa
@@ -173,30 +159,21 @@ PanelWindow {
                 }
             }
 
-            // Active window: app class as a small tag, then the title.
-            RowLayout {
+            // Active window: app first, then its title.
+            BarIsland {
+                id: windowIsland
+                readonly property var window: Hyprland.activeToplevel
+                readonly property string app: window && window.wayland ? (window.wayland.appId || "").replace(/^.*\./, "") : ""
+                readonly property string title: window && window.title ? window.title : ""
+                visible: title !== ""
+                padding: 16
                 spacing: 8
-                visible: !!(Hyprland.activeToplevel && Hyprland.activeToplevel.title)
-                readonly property var ipc: Hyprland.activeToplevel && Hyprland.activeToplevel.lastIpcObject ? Hyprland.activeToplevel.lastIpcObject : ({})
-                Rectangle {
-                    visible: !!parent.ipc.class
-                    implicitHeight: 22
-                    implicitWidth: appTag.implicitWidth + 16
-                    radius: 11
-                    color: Theme.alpha(Theme.accent, 0.12)
-                    UiText {
-                        id: appTag
-                        anchors.centerIn: parent
-                        text: (parent.parent.ipc.class || "").replace(/^.*\./, "")
-                        small: true
-                        strong: true
-                        color: Theme.accent
-                    }
-                }
+                UiText { visible: text !== ""; text: windowIsland.app; strong: true }
                 UiText {
-                    Layout.maximumWidth: 320
-                    text: Hyprland.activeToplevel && Hyprland.activeToplevel.title ? Hyprland.activeToplevel.title : ""
-                    color: Theme.textSecondary
+                    visible: text.toLowerCase() !== windowIsland.app.toLowerCase()
+                    Layout.maximumWidth: 280
+                    text: windowIsland.title
+                    muted: true
                 }
             }
         }
@@ -204,13 +181,13 @@ PanelWindow {
         // -------------------------------------------------------- center
         RowLayout {
             anchors.centerIn: parent
-            spacing: 6
+            spacing: 8
 
-            BarGroup {
+            BarIsland {
                 BarPill {
-                    icon: NotificationStore.dnd ? "󰂛" : "󰃭"
-                    iconColor: NotificationStore.dnd ? Theme.warning : (NotificationStore.unreadCount > 0 ? Theme.accent : Theme.textSecondary)
-                    label: Qt.locale("en_US").toString(clock.date, "ddd dd MMM  HH:mm")
+                    icon: NotificationStore.dnd ? "notifications_off" : ""
+                    detail: Qt.locale("en_US").toString(clock.date, "ddd dd MMM")
+                    label: Qt.locale("en_US").toString(clock.date, "HH:mm")
                     badgeCount: NotificationStore.unreadCount
                     active: bar.popupOpen("calendar")
                     onClicked: (m) => {
@@ -221,11 +198,15 @@ PanelWindow {
                         }
                     }
                 }
+            }
 
+            BarIsland {
+                visible: bar.player !== null && bar.player.trackTitle !== ""
                 BarPill {
-                    visible: bar.player !== null && bar.player.trackTitle !== ""
-                    icon: bar.player && bar.player.isPlaying ? "󰏤" : "󰐊"
-                    label: bar.player ? (bar.player.trackArtist ? bar.player.trackTitle + " · " + bar.player.trackArtist : bar.player.trackTitle) : ""
+                    icon: bar.player && bar.player.isPlaying ? "pause" : "play_arrow"
+                    iconColor: Theme.primary
+                    label: bar.player ? bar.player.trackTitle : ""
+                    maxLabel: 200
                     active: bar.popupOpen("media")
                     onClicked: (m) => {
                         if (m.button === Qt.LeftButton) bar.toggle("media");
@@ -239,87 +220,71 @@ PanelWindow {
 
         // --------------------------------------------------------- right
         RowLayout {
-            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-            spacing: 2
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            spacing: 8
 
-            Repeater {
-                model: SystemTray.items
-                delegate: Rectangle {
-                    id: trayItem
-                    required property var modelData
-                    implicitWidth: 26
-                    implicitHeight: 26
-                    radius: 13
-                    color: trayMa.containsMouse ? Theme.bgHover : "transparent"
+            BarIsland {
+                visible: trayItems.count > 0
+                Repeater {
+                    id: trayItems
+                    model: SystemTray.items
+                    delegate: Rectangle {
+                        id: trayItem
+                        required property var modelData
+                        implicitWidth: 30
+                        implicitHeight: 30
+                        radius: 15
+                        color: trayMa.containsMouse ? Theme.containerHighest : "transparent"
 
-                    IconImage {
-                        id: trayIcon
-                        anchors.centerIn: parent
-                        implicitSize: 16
-                        source: trayItem.modelData.icon
-                        visible: false
-                    }
-                    MultiEffect {
-                        anchors.fill: trayIcon
-                        source: trayIcon
-                        saturation: trayMa.containsMouse ? 0 : -0.8
-                        colorization: trayMa.containsMouse ? 0 : 0.5
-                        colorizationColor: Theme.textSecondary
-                    }
-                    MouseArea {
-                        id: trayMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: (m) => {
-                            const item = trayItem.modelData;
-                            if (m.button === Qt.LeftButton && !item.onlyMenu) {
-                                item.activate();
-                            } else if (item.hasMenu) {
-                                const pos = trayItem.mapToItem(null, 0, trayItem.height + 4);
-                                item.display(bar, Math.round(pos.x), Math.round(pos.y));
-                            } else {
-                                item.secondaryActivate();
+                        IconImage {
+                            id: trayIcon
+                            anchors.centerIn: parent
+                            implicitSize: 17
+                            source: trayItem.modelData.icon
+                            visible: false
+                        }
+                        MultiEffect {
+                            anchors.fill: trayIcon
+                            source: trayIcon
+                            saturation: trayMa.containsMouse ? 0 : -0.8
+                            colorization: trayMa.containsMouse ? 0 : 0.5
+                            colorizationColor: Theme.textDim
+                        }
+                        MouseArea {
+                            id: trayMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: (m) => {
+                                const item = trayItem.modelData;
+                                if (m.button === Qt.LeftButton && !item.onlyMenu) {
+                                    item.activate();
+                                } else if (item.hasMenu) {
+                                    const pos = trayItem.mapToItem(null, 0, trayItem.height + 4);
+                                    item.display(bar, Math.round(pos.x), Math.round(pos.y));
+                                } else {
+                                    item.secondaryActivate();
+                                }
                             }
                         }
                     }
                 }
             }
 
-            Item { implicitWidth: 6 }
-
-            // Quick tools: tinted so they stand apart from the passive tray icons.
-            BarPill {
-                tool: true
-                icon: "󰕰"
-                active: bar.popupOpen("workspaces")
-                onClicked: bar.toggle("workspaces")
-            }
-            Item { implicitWidth: 4 }
-            BarPill {
-                tool: true
-                icon: "󰅍"
-                active: bar.popupOpen("clipboard")
-                onClicked: bar.toggle("clipboard")
-            }
-            Item { implicitWidth: 4 }
-            BarPill {
-                tool: true
-                icon: "󰸉"
-                active: bar.popupOpen("wallpaper")
-                onClicked: bar.toggle("wallpaper")
+            BarIsland {
+                BarPill { icon: "view_carousel"; active: bar.popupOpen("workspaces"); onClicked: bar.toggle("workspaces") }
+                BarPill { icon: "content_paste"; active: bar.popupOpen("clipboard"); onClicked: bar.toggle("clipboard") }
+                BarPill { icon: "wallpaper"; active: bar.popupOpen("wallpaper"); onClicked: bar.toggle("wallpaper") }
             }
 
-            Item { implicitWidth: 8 }
-
-            BarGroup {
+            BarIsland {
                 BarPill {
                     readonly property var sink: Pipewire.defaultAudioSink
                     readonly property bool muted: sink && sink.audio ? sink.audio.muted : false
                     readonly property int volume: sink && sink.audio ? Math.round(sink.audio.volume * 100) : 0
-                    icon: muted ? "󰝟" : (volume > 50 ? "󰕾" : volume > 0 ? "󰖀" : "󰕿")
-                    iconColor: muted ? Theme.danger : Theme.textSecondary
+                    icon: muted ? "volume_off" : volume > 50 ? "volume_up" : volume > 0 ? "volume_down" : "volume_mute"
+                    iconColor: muted ? Theme.error : Theme.textDim
                     label: muted ? "" : volume + "%"
                     active: bar.popupOpen("audio")
                     onClicked: (m) => {
@@ -334,8 +299,9 @@ PanelWindow {
                 BarPill {
                     readonly property var adapter: Bluetooth.defaultAdapter
                     readonly property var connected: Bluetooth.devices.values.filter(d => d.connected)
-                    icon: !adapter || !adapter.enabled ? "󰂲" : (connected.length > 0 ? "󰂱" : "󰂯")
+                    icon: !adapter || !adapter.enabled ? "bluetooth_disabled" : connected.length > 0 ? "bluetooth_connected" : "bluetooth"
                     label: connected.length > 0 ? (connected[0].name || connected[0].deviceName) : ""
+                    maxLabel: 120
                     active: bar.popupOpen("bluetooth")
                     onClicked: bar.toggle("bluetooth")
                 }
@@ -344,9 +310,9 @@ PanelWindow {
                     readonly property var wifi: Networking.devices.values.find(d => d.type === DeviceType.Wifi) ?? null
                     readonly property var network: wifi ? wifi.networks.values.find(n => n.connected) ?? null : null
                     readonly property bool wired: Networking.devices.values.some(d => d.type === DeviceType.Wired && d.connected)
-                    icon: wired ? "󰈀" : !Networking.wifiEnabled ? "󰤮" : !network ? "󰤯"
-                        : network.signalStrength >= 0.75 ? "󰤨" : network.signalStrength >= 0.5 ? "󰤥" : network.signalStrength >= 0.25 ? "󰤢" : "󰤟"
+                    icon: wired ? "lan" : !Networking.wifiEnabled ? "wifi_off" : !network ? "signal_wifi_0_bar" : Theme.wifiIcon(network.signalStrength)
                     label: wired ? "LAN" : (network ? network.name : "")
+                    maxLabel: 120
                     active: bar.popupOpen("wifi")
                     onClicked: bar.toggle("wifi")
                 }
@@ -355,8 +321,8 @@ PanelWindow {
                     readonly property var battery: UPower.displayDevice
                     readonly property int percent: battery && battery.isPresent ? Math.round(battery.percentage * 100) : 100
                     readonly property bool charging: battery && (battery.state === UPowerDeviceState.Charging || battery.state === UPowerDeviceState.FullyCharged)
-                    icon: charging ? "󰂄" : percent >= 90 ? "󰁹" : percent >= 70 ? "󰂀" : percent >= 50 ? "󰁾" : percent >= 30 ? "󰁼" : percent >= 15 ? "󰁺" : "󰂎"
-                    iconColor: charging ? Theme.success : (percent <= 20 ? Theme.danger : Theme.textSecondary)
+                    icon: Theme.batteryIcon(percent, charging)
+                    iconColor: percent <= 20 && !charging ? Theme.error : Theme.textDim
                     label: percent + "%"
                     active: bar.popupOpen("power")
                     onClicked: bar.toggle("power")

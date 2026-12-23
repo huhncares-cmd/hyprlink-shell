@@ -17,6 +17,6 @@ Flickable {
     ColumnLayout {
         id: inner
         width: area.width
-        spacing: 2
+        spacing: 3
     }
 }

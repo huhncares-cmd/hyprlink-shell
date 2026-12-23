@@ -19,7 +19,7 @@ PanelWindow {
 
     visible: isShowing
     anchors { top: true; bottom: true; left: true }
-    margins { top: 4; bottom: 10; left: 12 }
+    margins { top: 4; bottom: 12; left: 12 }
     implicitWidth: 440
     exclusiveZone: isShowing ? implicitWidth + 6 : 0
     color: "transparent"
@@ -38,7 +38,7 @@ PanelWindow {
     property string sessionTitle: "New Chat"
     property string liveStatus: ""
     property var pendingConfirm: null
-    property string panel: ""            // "", "sessions", "settings", "models"
+    property string panel: ""            // "", "sessions", "memory", "settings", "models"
     property bool renaming: false
     readonly property string provider: config.provider || "openai_oauth"
     readonly property string model: config.model || ""
@@ -73,7 +73,6 @@ PanelWindow {
 
     // Updates only changed rows so streaming does not re-render the whole chat.
     function syncHistory(history: var) {
-        const atEnd = chat.atYEnd || chat.contentHeight <= chat.height;
         for (let i = 0; i < history.length; i++) {
             const json = JSON.stringify(history[i]);
             if (i < messages.count) {
@@ -83,7 +82,6 @@ PanelWindow {
             }
         }
         if (messages.count > history.length) messages.remove(history.length, messages.count - history.length);
-        if (atEnd) Qt.callLater(() => chat.positionViewAtEnd());
     }
 
     function sessionAction(args: var, keepPanel: bool) {
@@ -123,7 +121,7 @@ PanelWindow {
         panel = "";
         messages.append({ json: JSON.stringify({ role: "user", text: text, timestamp: Qt.formatTime(new Date(), "hh:mm") }) });
         liveStatus = config.screen_context ? "Capturing screen…" : "Sending…";
-        Qt.callLater(() => chat.positionViewAtEnd());
+        chat.toEnd();
         sendProc.environment = { "HYPRLINK_PAYLOAD": text };
         sendProc.command = Theme.agent(["--send-stdin", "--session=" + sessionId]);
         sendProc.running = true;
@@ -138,9 +136,11 @@ PanelWindow {
             }
             return;
         }
+        chat.toEnd();
         statusCmd.exec(Theme.agent(["--status"]));
         focusTimer.restart();
     }
+    onSessionIdChanged: chat.toEnd()
 
     JsonCommand { id: statusCmd; onResult: (d) => sidebar.applyState(d) }
     JsonCommand { id: actionCmd; onResult: (d) => sidebar.applyState(d) }
@@ -154,7 +154,7 @@ PanelWindow {
         onResult: (d) => {
             if (d.recording) {
                 sidebar.voiceRecording = true;
-                sidebar.liveStatus = "Listening… (click again to stop)";
+                sidebar.liveStatus = "Listening, click again to stop";
             } else {
                 sidebar.voiceRecording = false;
                 sidebar.voiceTranscribing = false;
@@ -231,14 +231,14 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: Theme.radiusLarge
-        color: Theme.alpha(Theme.bgBase, 0.97)
+        radius: Theme.radiusOuter
+        color: Theme.surface
+        // Barely visible on a wallpaper, but separates the window from a black one behind it
         border.width: 1
-        border.color: Theme.alpha(Theme.borderFocus, 0.5)
-        clip: true
+        border.color: Theme.containerHigh
         transform: Translate {
             x: sidebar.isShowing ? 0 : -480
-            Behavior on x { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         }
 
         ColumnLayout {
@@ -248,61 +248,88 @@ PanelWindow {
             // ---- header -----------------------------------------------------
             RowLayout {
                 Layout.fillWidth: true
+                Layout.leftMargin: 8
+                Layout.topMargin: 2
                 spacing: 2
 
-                Rectangle {
-                    Layout.rightMargin: 8
-                    implicitWidth: 34
-                    implicitHeight: 34
-                    radius: Theme.radiusSmall + 2
-                    color: Theme.alpha(Theme.accent, 0.16)
-                    Icon {
-                        anchors.centerIn: parent
-                        icon: sidebar.panel === "settings" ? "󰒓" : "󰚩"
-                        size: 17
-                        color: Theme.accent
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    UiText {
+                        Layout.fillWidth: true
+                        text: ({ settings: "Settings", sessions: "Chats", memory: "Memory" })[sidebar.panel] || "Assistant"
+                        title: true
+                        size: 24
+                    }
+                    // Provider and model; click opens the model list.
+                    RowLayout {
+                        id: modelRow
+                        readonly property color ink: modelMa.containsMouse || sidebar.panel === "models" ? Theme.primary : Theme.textDim
+                        Layout.fillWidth: true
+                        spacing: 3
+                        UiText {
+                            Layout.maximumWidth: 230
+                            text: sidebar.providerLabel(sidebar.provider) + ", " + (sidebar.model || "choose a model")
+                            size: 13
+                            color: modelRow.ink
+                            MouseArea {
+                                id: modelMa
+                                anchors { fill: parent; rightMargin: -24 }
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: sidebar.panel = sidebar.panel === "models" ? "" : "models"
+                            }
+                        }
+                        Icon { icon: sidebar.panel === "models" ? "expand_less" : "expand_more"; size: 17; color: modelRow.ink }
                     }
                 }
+                IconButton { icon: "settings"; size: 40; active: sidebar.panel === "settings"; onClicked: sidebar.panel = sidebar.panel === "settings" ? "" : "settings" }
+                IconButton { icon: "close"; size: 40; onClicked: Theme.closeAiSidebar() }
+            }
 
-                ColumnLayout {
+            // Current chat (right click: rename), memory, new chat.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Rectangle {
+                    id: chatPill
+                    readonly property bool open: sidebar.panel === "sessions"
+                    readonly property color ink: open ? Theme.textOnPrimary : Theme.text
                     visible: !titleEdit.visible
                     Layout.fillWidth: true
-                    spacing: 1
-
-                    UiText {
-                        id: headerTitle
-                        Layout.fillWidth: true
-                        text: sidebar.panel === "settings" ? "Settings" : sidebar.sessionTitle
-                        strong: true
-                        font.pixelSize: 14
-
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: sidebar.panel === "" && !!sidebar.sessionId
-                            cursorShape: enabled ? Qt.IBeamCursor : Qt.ArrowCursor
-                            onDoubleClicked: sidebar.renaming = true
-                        }
+                    implicitHeight: 44
+                    radius: 22
+                    color: open ? Theme.primary : Theme.containerHigh
+                    Rectangle { anchors.fill: parent; radius: parent.radius; color: chatPill.ink; opacity: chatPillMa.containsMouse ? 0.08 : 0 }
+                    RowLayout {
+                        anchors.centerIn: parent
+                        width: Math.min(implicitWidth, parent.width - 28)
+                        spacing: 6
+                        Icon { icon: chatPill.open ? "expand_less" : "expand_more"; size: 20; color: chatPill.ink }
+                        UiText { Layout.fillWidth: true; text: sidebar.sessionTitle; strong: true; color: chatPill.ink }
                     }
-                    // Provider · model; click opens the model picker.
-                    UiText {
-                        Layout.fillWidth: true
-                        text: sidebar.providerLabel(sidebar.provider) + " · " + (sidebar.model || "Select model") + "  ▾"
-                        small: true
-                        color: modelMa.containsMouse || sidebar.panel === "models" ? Theme.accent : Theme.textMuted
-                        MouseArea {
-                            id: modelMa
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: sidebar.panel = sidebar.panel === "models" ? "" : "models"
+                    MouseArea {
+                        id: chatPillMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: (m) => {
+                            if (m.button === Qt.RightButton) {
+                                if (sidebar.sessionId) sidebar.renaming = true;
+                                return;
+                            }
+                            sidebar.panel = sidebar.panel === "sessions" ? "" : "sessions";
+                            if (sidebar.panel) statusCmd.exec(Theme.agent(["--status"]));
                         }
                     }
                 }
-                // Double-click the title to rename the current chat.
                 TextField {
                     id: titleEdit
                     visible: sidebar.renaming
                     Layout.fillWidth: true
+                    implicitHeight: 44
                     onVisibleChanged: if (visible) { text = sidebar.sessionTitle; input.selectAll(); focusInput(); }
                     onAccepted: {
                         sidebar.renaming = false;
@@ -315,16 +342,16 @@ PanelWindow {
                     onFocusLost: sidebar.renaming = false
                 }
                 IconButton {
-                    icon: "󰋚"
-                    active: sidebar.panel === "sessions"
+                    icon: "psychology"
+                    size: 44
+                    tonal: true
+                    active: sidebar.panel === "memory"
                     onClicked: {
-                        sidebar.panel = sidebar.panel === "sessions" ? "" : "sessions";
+                        sidebar.panel = sidebar.panel === "memory" ? "" : "memory";
                         if (sidebar.panel) statusCmd.exec(Theme.agent(["--status"]));
                     }
                 }
-                IconButton { icon: "󰐕"; onClicked: sidebar.sessionAction(["--session-new"]) }
-                IconButton { icon: "󰒓"; active: sidebar.panel === "settings"; onClicked: sidebar.panel = sidebar.panel === "settings" ? "" : "settings" }
-                IconButton { icon: "󰅖"; onClicked: Theme.closeAiSidebar() }
+                IconButton { icon: "add"; size: 44; tonal: true; onClicked: sidebar.sessionAction(["--session-new"]) }
             }
 
             // ---- body -------------------------------------------------------
@@ -336,14 +363,21 @@ PanelWindow {
             }
 
             Flickable {
-                visible: sidebar.panel === "settings"
+                visible: sidebar.panel === "settings" || sidebar.panel === "memory"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                contentHeight: settings.implicitHeight
+                contentHeight: sidebar.panel === "memory" ? memory.implicitHeight : settings.implicitHeight
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
                 SettingsPanel {
                     id: settings
+                    visible: sidebar.panel === "settings"
+                    width: parent.width
+                    sidebar: sidebar
+                }
+                MemoryPanel {
+                    id: memory
+                    visible: sidebar.panel === "memory"
                     width: parent.width
                     sidebar: sidebar
                 }
@@ -354,89 +388,71 @@ PanelWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                ListView {
+                // Not a ListView: it drops and rebuilds rows that grow after creation, without end
+                Flickable {
                     id: chat
+                    property bool atEnd: true
                     anchors.fill: parent
-                    clip: true
-                    spacing: 18
-                    model: messages
+                    contentWidth: width
+                    contentHeight: rows.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
-                    delegate: MessageView {
-                        required property string json
-                        required property int index
-                        width: chat.width
-                        message: JSON.parse(json)
-                        liveStatus: index === messages.count - 1 ? sidebar.liveStatus : ""
-                        onCopyRequested: (t) => Quickshell.clipboardText = t
+                    clip: true
+
+                    function toEnd() {
+                        atEnd = true;
+                        contentY = Math.max(0, contentHeight - height);
                     }
-                    footer: Item {
+                    onMovementEnded: atEnd = contentY >= contentHeight - height - 40
+                    onContentHeightChanged: if (atEnd) toEnd()
+                    onHeightChanged: if (atEnd) toEnd()
+
+                    Column {
+                        id: rows
                         width: chat.width
-                        height: sidebar.sending && sidebar.liveStatus && !(messages.count && JSON.parse(messages.get(messages.count - 1).json).streaming) ? 30 : 8
-                        UiText {
-                            visible: parent.height > 8
-                            anchors.bottom: parent.bottom
-                            text: sidebar.liveStatus
-                            muted: true
-                            small: true
+                        spacing: 10
+                        Repeater {
+                            model: messages
+                            delegate: MessageView {
+                                required property string json
+                                required property int index
+                                width: rows.width
+                                message: JSON.parse(json)
+                                liveStatus: index === messages.count - 1 ? sidebar.liveStatus : ""
+                                onCopyRequested: (t) => Quickshell.clipboardText = t
+                            }
+                        }
+                        Item {
+                            width: rows.width
+                            height: sidebar.sending && sidebar.liveStatus && !(messages.count && JSON.parse(messages.get(messages.count - 1).json).streaming) ? 30 : 8
+                            UiText {
+                                visible: parent.height > 8
+                                anchors.bottom: parent.bottom
+                                x: 8
+                                text: sidebar.liveStatus
+                                muted: true
+                            }
                         }
                     }
                 }
 
                 ColumnLayout {
-                    visible: messages.count === 0
-                    anchors.centerIn: parent
-                    width: parent.width - 32
-                    spacing: 6
-                    Rectangle {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.bottomMargin: 8
-                        implicitWidth: 56
-                        implicitHeight: 56
-                        radius: 18
-                        color: Theme.alpha(Theme.accent, 0.16)
-                        Icon { anchors.centerIn: parent; icon: "󰚩"; size: 26; color: Theme.accent }
-                    }
-                    UiText {
-                        Layout.alignment: Qt.AlignHCenter
-                        text: "How can I help?"
-                        font.pixelSize: 17
-                        strong: true
-                    }
-                    UiText {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.bottomMargin: 10
-                        text: "I can inspect your screen and execute commands."
-                        muted: true
-                    }
-                    Repeater {
-                        model: [
-                            { icon: "󰍹", text: "What is currently on my screen?" },
-                            { icon: "󰋊", text: "Show disk usage and top processes" },
-                            { icon: "󰖯", text: "List all open windows" }
-                        ]
-                        delegate: Rectangle {
-                            id: sugg
-                            required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: 44
-                            radius: Theme.radiusMedium
-                            color: suggMa.containsMouse ? Theme.bgHover : Theme.alpha(Theme.bgSurface, 0.9)
-                            border.width: 1
-                            border.color: Theme.alpha(Theme.borderSubtle, 0.6)
-                            RowLayout {
-                                anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
-                                spacing: 12
-                                Icon { Layout.preferredWidth: 20; icon: sugg.modelData.icon; size: 15; color: Theme.accent }
-                                UiText { Layout.fillWidth: true; text: sugg.modelData.text }
-                                Icon { icon: "󰁜"; size: 13; color: Theme.textMuted }
-                            }
-                            MouseArea {
-                                id: suggMa
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
+                    visible: messages.count === 0 && sidebar.panel === ""
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 4 }
+                    spacing: 10
+                    UiText { Layout.leftMargin: 8; text: "How can I help?"; title: true; size: 20 }
+                    Group {
+                        Repeater {
+                            model: [
+                                { icon: "monitor", text: "What is on my screen right now?" },
+                                { icon: "storage", text: "Show disk usage and top processes" },
+                                { icon: "web_asset", text: "List all open windows" }
+                            ]
+                            delegate: ListItem {
+                                required property var modelData
+                                icon: modelData.icon
+                                title: modelData.text
                                 onClicked: {
-                                    input.text = sugg.modelData.text;
+                                    input.text = modelData.text;
                                     sidebar.submit();
                                 }
                             }
@@ -446,87 +462,78 @@ PanelWindow {
 
                 Rectangle {
                     visible: sidebar.panel === "models"
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    implicitHeight: picker.implicitHeight + 20
-                    radius: Theme.radiusMedium
-                    color: Theme.bgSurface
-                    border.width: 1
-                    border.color: Theme.borderSubtle
+                    anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom }
+                    color: Theme.surface
                     ModelPicker {
                         id: picker
-                        anchors { fill: parent; margins: 10 }
+                        anchors { left: parent.left; right: parent.right; top: parent.top }
+                        maxHeight: parent.height - 50
                         sidebar: sidebar
                     }
                 }
             }
 
             // ---- mandatory shell command confirmation -----------------------
-            Rectangle {
-                visible: sidebar.pendingConfirm !== null && sidebar.panel !== "settings" && sidebar.panel !== "sessions"
-                Layout.fillWidth: true
-                implicitHeight: confirmCol.implicitHeight + 20
-                radius: Theme.radiusMedium
-                color: Theme.alpha(Theme.warning, 0.12)
-                border.width: 1
-                border.color: Theme.alpha(Theme.warning, 0.55)
-
-                ColumnLayout {
-                    id: confirmCol
-                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
-                    spacing: 8
-
+            Group {
+                visible: sidebar.pendingConfirm !== null && ["", "models"].includes(sidebar.panel)
+                GroupBox {
+                    spacing: 6
+                    UiText {
+                        Layout.fillWidth: true
+                        text: (sidebar.pendingConfirm && sidebar.pendingConfirm.description) || "Run this command?"
+                        strong: true
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
+                    }
+                    UiText {
+                        Layout.fillWidth: true
+                        text: (sidebar.pendingConfirm && sidebar.pendingConfirm.command) || ""
+                        mono: true
+                        size: 13
+                        wrapMode: Text.WrapAnywhere
+                        elide: Text.ElideNone
+                    }
+                }
+                GroupBox {
+                    padding: 8
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        Icon { icon: "󰆍"; size: 14; color: Theme.warning }
-                        UiText {
-                            Layout.fillWidth: true
-                            text: "Confirm · " + ((sidebar.pendingConfirm && sidebar.pendingConfirm.description) ? sidebar.pendingConfirm.description : "Shell Command")
-                            strong: true
-                            small: true
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: confirmCmdTxt.implicitHeight + 12
-                        radius: Theme.radiusSmall
-                        color: Theme.bgBase
-                        border.width: 1
-                        border.color: Theme.borderSubtle
-                        UiText {
-                            id: confirmCmdTxt
-                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 6 }
-                            text: "$ " + ((sidebar.pendingConfirm && sidebar.pendingConfirm.command) ? sidebar.pendingConfirm.command : "")
-                            mono: true
-                            small: true
-                            wrapMode: Text.WrapAnywhere
-                            elide: Text.ElideNone
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Button { Layout.fillWidth: true; text: "Reject"; icon: "󰅖"; onClicked: sidebar.confirmCommand(false) }
-                        Button { Layout.fillWidth: true; text: "Run"; icon: "󰄬"; primary: true; onClicked: sidebar.confirmCommand(true) }
+                        Button { Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 42; text: "Reject"; base: Theme.containerHighest; ink: Theme.text; onClicked: sidebar.confirmCommand(false) }
+                        Button { Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 42; text: "Run"; primary: true; onClicked: sidebar.confirmCommand(true) }
                     }
                 }
             }
 
-            // ---- composer ---------------------------------------------------
+            // ---- what the assistant may see and do ---------------------------
+            Segmented {
+                visible: composer.visible
+                checks: true
+                segmentHeight: 36
+                options: [
+                    { value: "screen_context", label: "Windows" },
+                    { value: "attach_screenshot", label: "Screen" },
+                    { value: "system_actions", label: "Shell" },
+                    { value: "memory_writes", label: "Memory" }
+                ]
+                chosen: (key) => !!sidebar.config[key] && (key !== "attach_screenshot" || !!sidebar.config.screen_context)
+                onPicked: (key) => sidebar.toggleOption(key)
+            }
+
+            // ---- message field ----------------------------------------------
             Rectangle {
-                visible: sidebar.panel !== "settings" && sidebar.panel !== "sessions"
+                id: composer
+                visible: ["", "models"].includes(sidebar.panel)
                 Layout.fillWidth: true
-                implicitHeight: Math.min(150, input.contentHeight + 16) + 48
-                radius: Theme.radiusLarge
-                color: Theme.bgSurface
-                border.width: 1
-                border.color: input.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.alpha(Theme.borderSubtle, 0.8)
+                implicitHeight: Math.max(52, Math.min(170, input.contentHeight + 32))
+                radius: 26
+                color: Theme.containerHigh
+                border.width: input.activeFocus ? 2 : 0
+                border.color: Theme.primary
 
                 Flickable {
                     id: inputFlick
-                    anchors { left: parent.left; right: parent.right; top: parent.top; bottom: options.top; leftMargin: 12; rightMargin: 12; topMargin: 8 }
+                    anchors { left: parent.left; right: buttons.left; top: parent.top; bottom: parent.bottom; leftMargin: 20; rightMargin: 6; topMargin: 16; bottomMargin: 14 }
                     contentHeight: input.contentHeight
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
@@ -535,10 +542,11 @@ PanelWindow {
                         id: input
                         width: inputFlick.width
                         wrapMode: TextEdit.Wrap
-                        color: Theme.textPrimary
-                        selectionColor: Theme.alpha(Theme.accent, 0.4)
+                        color: Theme.text
+                        selectionColor: Theme.alpha(Theme.primary, 0.4)
                         font.family: Theme.fontSans
                         font.pixelSize: Theme.fontSize
+                        font.variableAxes: Theme.axes(Theme.fontSize, 450, 0)
                         selectByMouse: true
                         onCursorRectangleChanged: {
                             if (cursorRectangle.y + cursorRectangle.height > inputFlick.contentY + inputFlick.height)
@@ -558,7 +566,7 @@ PanelWindow {
                         }
 
                         UiText {
-                            visible: !input.text && !input.activeFocus
+                            visible: !input.text
                             text: "Message"
                             muted: true
                         }
@@ -566,78 +574,30 @@ PanelWindow {
                 }
 
                 RowLayout {
-                    id: options
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 8; rightMargin: 8; bottomMargin: 8 }
-                    spacing: 6
+                    id: buttons
+                    anchors { right: parent.right; bottom: parent.bottom; margins: 5 }
+                    spacing: 2
 
-                    Repeater {
-                        model: [
-                            { key: "screen_context", icon: "󰹑", label: "Ctx" },
-                            { key: "attach_screenshot", icon: "󰄀", label: "Scr" },
-                            { key: "system_actions", icon: "󰆍", label: "Shell" },
-                            { key: "memory_writes", icon: "󰠮", label: "Mem" }
-                        ]
-                        delegate: OptionChip {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            icon: modelData.icon
-                            label: modelData.label
-                            on: !!sidebar.config[modelData.key] && (modelData.key !== "attach_screenshot" || !!sidebar.config.screen_context)
-                            onToggled: sidebar.toggleOption(modelData.key)
-                        }
+                    // Click to talk, click again to stop
+                    IconButton {
+                        size: 42
+                        iconSize: 22
+                        icon: sidebar.voiceRecording ? "stop" : sidebar.voiceTranscribing ? "hourglass_empty" : "mic"
+                        active: sidebar.voiceRecording
+                        onClicked: sidebar.toggleVoice()
                     }
-
-                    // Push-to-talk voice input button
-                    Rectangle {
-                        Layout.leftMargin: 2
-                        implicitWidth: 32
-                        implicitHeight: 32
-                        radius: 16
-                        color: sidebar.voiceRecording
-                            ? Theme.alpha(Theme.danger, 0.24)
-                            : (sidebar.voiceTranscribing ? Theme.alpha(Theme.accent, 0.2) : Theme.bgElevated)
-                        border.width: sidebar.voiceRecording ? 1 : 0
-                        border.color: Theme.danger
-                        Behavior on color { ColorAnimation { duration: 120 } }
-                        Icon {
-                            anchors.centerIn: parent
-                            icon: sidebar.voiceRecording ? "󰓛" : (sidebar.voiceTranscribing ? "󰔟" : "󰍬")
-                            size: 15
-                            color: sidebar.voiceRecording ? Theme.danger : (sidebar.voiceTranscribing ? Theme.accent : Theme.textSecondary)
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: sidebar.toggleVoice()
-                        }
-                    }
-
-                    // Send / stop: filled accent circle.
-                    Rectangle {
-                        Layout.leftMargin: 2
-                        implicitWidth: 32
-                        implicitHeight: 32
-                        radius: 16
-                        readonly property bool ready: input.text.trim() !== ""
-                        color: sidebar.sending ? Theme.alpha(Theme.danger, 0.2) : (ready ? Theme.accent : Theme.bgElevated)
-                        Behavior on color { ColorAnimation { duration: 120 } }
-                        Icon {
-                            anchors.centerIn: parent
-                            icon: sidebar.sending ? "󰓛" : "󰁝"
-                            size: 15
-                            color: sidebar.sending ? Theme.danger : (parent.ready ? Theme.bgBase : Theme.textMuted)
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (sidebar.sending) {
-                                    sendProc.running = false;
-                                    sidebar.liveStatus = "";
-                                    statusCmd.exec(Theme.agent(["--status"]));
-                                } else {
-                                    sidebar.submit();
-                                }
+                    IconButton {
+                        size: 42
+                        iconSize: 22
+                        icon: sidebar.sending ? "stop" : "arrow_upward"
+                        active: true
+                        onClicked: {
+                            if (sidebar.sending) {
+                                sendProc.running = false;
+                                sidebar.liveStatus = "";
+                                statusCmd.exec(Theme.agent(["--status"]));
+                            } else {
+                                sidebar.submit();
                             }
                         }
                     }

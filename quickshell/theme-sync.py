@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Generates the shared colour palette (Quickshell, HyprLink app, Hyprland borders, Ulauncher).
+"""Generates the shared colour palette (Quickshell, HyprLink, Hyprland borders, hyprlock, Ulauncher).
 
   theme-sync.py [default|dynamic|toggle] [wallpaper]
-'default' is the Graphite palette, 'dynamic' derives the accent from the wallpaper.
+'default' uses the shell's own colour, 'dynamic' takes the strongest colour of the wallpaper.
+All colours are Material 3 roles computed from that one colour (material.py).
 """
 import colorsys
 import json
+import math
 import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import qs_common as qc  # noqa: E402
@@ -20,13 +22,9 @@ import qs_common as qc  # noqa: E402
 WALLPAPER_PATH = qc.HOME / ".config" / "hypr" / "wallpaper"
 HYPRLOCK_COLORS_PATH = qc.HOME / ".config" / "hypr" / "hyprlock-colors.conf"
 HYPRLOCK_BG_CACHE = qc.HOME / ".cache" / "hyprlock-bg.jpg"
+HYPRLOCK_CLOCK_CACHE = qc.HOME / ".cache" / "hyprlock-clock.png"
 ULAUNCHER_THEME_DIR = qc.HOME / ".config" / "ulauncher" / "user-themes" / "Graphite-Dark"
-DEFAULT_PALETTE = {
-    **{k: v for k, v in qc.DEFAULT_PALETTE.items() if k not in ("success", "warning", "danger")},
-    "borderActiveRgba": "rgba(7aa2f7ee)",
-    "borderActiveEndRgba": "rgba(3d59a1cc)",
-    "borderInactiveRgba": "rgba(2b3240cc)",
-}
+DEFAULT_PALETTE = qc.DEFAULT_PALETTE
 
 
 def hls_to_hex(h: float, l: float, s: float) -> str:
@@ -35,6 +33,7 @@ def hls_to_hex(h: float, l: float, s: float) -> str:
 
 
 def extract_palette(img_path: Path) -> dict:
+    """Palette from the hue that covers the most colourful part of the wallpaper."""
     try:
         im = Image.open(img_path).convert("RGB").resize((72, 72))
         raw = im.tobytes()
@@ -58,39 +57,7 @@ def extract_palette(img_path: Path) -> dict:
     except Exception:
         return dict(DEFAULT_PALETTE)
 
-    accent = hls_to_hex(avg_h, 0.70, avg_s)
-    accent_soft = hls_to_hex(avg_h, 0.20, avg_s * 0.62)
-    accent_cyan = hls_to_hex((avg_h + 0.06) % 1.0, 0.74, min(0.88, avg_s * 1.05))
-    accent_dim = hls_to_hex(avg_h, 0.44, avg_s * 0.72)
-
-    # Subtle wallpaper-tinted graphite surfaces (keeps the adult dark studio look!)
-    bg_base = hls_to_hex(avg_h, 0.075, 0.18)
-    bg_surface = hls_to_hex(avg_h, 0.115, 0.19)
-    bg_elevated = hls_to_hex(avg_h, 0.155, 0.20)
-    bg_hover = hls_to_hex(avg_h, 0.200, 0.22)
-    bg_active = hls_to_hex(avg_h, 0.245, 0.24)
-    border_subtle = hls_to_hex(avg_h, 0.205, 0.22)
-    border_focus = hls_to_hex(avg_h, 0.300, 0.26)
-
-    return {
-        "mode": "dynamic",
-        "bgBase": bg_base,
-        "bgSurface": bg_surface,
-        "bgElevated": bg_elevated,
-        "bgHover": bg_hover,
-        "bgActive": bg_active,
-        "borderSubtle": border_subtle,
-        "borderFocus": border_focus,
-        "textPrimary": "#f2f4f8",
-        "textSecondary": "#c4cad6",
-        "textMuted": "#858e9e",
-        "accent": accent,
-        "accentSoft": accent_soft,
-        "accentCyan": accent_cyan,
-        "borderActiveRgba": f"rgba({accent[1:]}ee)",
-        "borderActiveEndRgba": f"rgba({accent_dim[1:]}cc)",
-        "borderInactiveRgba": f"rgba({border_subtle[1:]}cc)",
-    }
+    return qc.make_palette(hls_to_hex(avg_h, 0.70, avg_s), "dynamic")
 
 
 def write_ulauncher_theme(p: dict) -> None:
@@ -98,27 +65,18 @@ def write_ulauncher_theme(p: dict) -> None:
     manifest = {
         "manifest_version": "1",
         "name": "Graphite-Dark",
-        "display_name": "Graphite Studio Dark",
+        "display_name": "HyprLink Shell",
         "extend_theme": "dark",
         "css_file": "theme.css",
         "css_file_gtk_3.20+": "theme-gtk-3.20.css",
         "matched_text_hl_colors": {
-            "when_selected": p["accent"],
-            "when_not_selected": p["accent"],
+            "when_selected": p["onPrimary"],
+            "when_not_selected": p["primary"],
         },
     }
     qc.write_text(ULAUNCHER_THEME_DIR / "manifest.json", json.dumps(manifest, indent=2) + "\n")
 
-    css = f"""/* Graphite Studio Dark - Ulauncher Theme (Synced via theme-sync.py) */
-@define-color bg_color {p['bgBase']};
-@define-color surface_color {p['bgSurface']};
-@define-color selected_bg {p['accentSoft']};
-@define-color border_color {p['borderFocus']};
-@define-color accent_color {p['accent']};
-@define-color text_primary {p['textPrimary']};
-@define-color text_secondary {p['textSecondary']};
-@define-color text_muted {p['textMuted']};
-
+    css = f"""/* Ulauncher in the style of the shell, written by theme-sync.py */
 window,
 .window-frame,
 decoration {{
@@ -128,84 +86,74 @@ decoration {{
 }}
 
 .app {{
-    background-color: alpha(@bg_color, 0.96);
-    border: 1px solid @border_color;
-    border-radius: 16px;
-    padding: 10px 12px;
+    background-color: {p['surface']};
+    border: none;
+    border-radius: 28px;
+    padding: 12px;
     margin: -20px;
     box-shadow: none;
 }}
 
 .input {{
-    color: @text_primary;
-    background-color: @surface_color;
-    border: 1px solid alpha(@border_color, 0.75);
-    border-radius: 10px;
-    padding: 8px 14px;
-    margin: 4px 6px 8px 6px;
-    font-family: "Adwaita Sans";
-    font-size: 145%;
-    font-weight: 600;
-    caret-color: @accent_color;
+    color: {p['onSurface']};
+    background-color: {p['surfaceContainerHigh']};
+    border: none;
+    border-radius: 24px;
+    padding: 10px 20px;
+    margin: 2px 2px 8px 2px;
+    font-family: "Google Sans Flex", "Adwaita Sans";
+    font-size: 135%;
+    caret-color: {p['primary']};
 }}
 
 .input *:selected,
 .input *:focus,
 *:selected:focus {{
-    background-color: alpha(@accent_color, 0.32);
-    color: @text_primary;
+    background-color: alpha({p['primary']}, 0.35);
+    color: {p['onSurface']};
 }}
 
 .item-box {{
-    border-radius: 10px;
-    padding: 6px 10px;
-    margin: 2px 6px;
-    border: 1px solid transparent;
+    border-radius: 20px;
+    padding: 7px 14px;
+    margin: 1px 2px;
+    border: none;
 }}
 
 .selected.item-box {{
-    background-color: @selected_bg;
-    border: 1px solid alpha(@accent_color, 0.65);
-    border-radius: 10px;
+    background-color: {p['primary']};
+    border: none;
 }}
 
 .item-name {{
-    color: @text_primary;
-    font-family: "Adwaita Sans";
-    font-size: 112%;
-    font-weight: 600;
-}}
-
-.selected.item-box .item-name {{
-    color: @text_primary;
-    font-weight: 700;
+    color: {p['onSurface']};
+    font-family: "Google Sans Flex", "Adwaita Sans";
+    font-size: 110%;
+    font-weight: 500;
 }}
 
 .item-text {{
-    color: @text_secondary;
-    font-family: "Adwaita Sans";
+    color: {p['onSurfaceVariant']};
+    font-family: "Google Sans Flex", "Adwaita Sans";
     font-size: 92%;
 }}
 
-.selected.item-box .item-text {{
-    color: @text_primary;
-}}
-
 .item-shortcut {{
-    color: @accent_color;
-    font-family: "JetBrainsMono Nerd Font";
+    color: {p['onSurfaceVariant']};
+    font-family: "Google Sans Flex", "Adwaita Sans";
     font-size: 95%;
-    font-weight: 600;
     text-shadow: none;
 }}
 
+.selected.item-box .item-name,
+.selected.item-box .item-text,
 .selected.item-box .item-shortcut {{
-    color: @accent_color;
+    color: {p['onPrimary']};
     text-shadow: none;
 }}
 
 .prefs-btn {{
-    border-radius: 8px;
+    border-radius: 16px;
     opacity: 0.65;
 }}
 
@@ -214,7 +162,7 @@ decoration {{
 }}
 
 .prefs-btn:hover {{
-    background-color: @surface_color;
+    background-color: {p['surfaceContainerHigh']};
     opacity: 1.0;
 }}
 
@@ -224,17 +172,17 @@ decoration {{
 """
     qc.write_text(ULAUNCHER_THEME_DIR / "theme.css", css)
     qc.write_text(ULAUNCHER_THEME_DIR / "theme-gtk-3.20.css",
-        f'@import url("theme.css");\n.input {{ caret-color: {p["accent"]}; }}\n.selected.item-box {{ border: 1px solid alpha({p["accent"]}, 0.65); }}\n'
+        f'@import url("theme.css");\n.input {{ caret-color: {p["primary"]}; }}\n.selected.item-box {{ border: none; }}\n'
     )
 
 
 def _hex_rgba(hex_col: str, alpha: str = "ff") -> str:
-    clean = (hex_col or "#7aa2f7").lstrip("#")
+    clean = hex_col.lstrip("#")
     return f"rgba({clean}{alpha})"
 
 
 def write_hyprlock_bg_cache(img_path: Path) -> None:
-    """Pre-bakes a fast 1080p JPEG background (with subtle editorial blur + dim) so hyprlock opens in ~50 ms."""
+    """Pre-bakes a fast 1080p JPEG background (slightly dimmed) so hyprlock opens in ~50 ms."""
     try:
         if not img_path.is_file():
             return
@@ -249,9 +197,7 @@ def write_hyprlock_bg_cache(img_path: Path) -> None:
             left = max(0, (im.width - tw) // 2)
             top = max(0, (im.height - th) // 2)
             im = im.crop((left, top, min(im.width, left + tw), min(im.height, top + th)))
-            im = im.filter(ImageFilter.GaussianBlur(radius=1.8))
-            im = ImageEnhance.Brightness(im).enhance(0.80)
-            im = ImageEnhance.Contrast(im).enhance(1.04)
+            im = ImageEnhance.Brightness(im).enhance(0.82)
 
             fd, tmp_name = tempfile.mkstemp(prefix=".hyprlock-bg-", suffix=".jpg", dir=str(HYPRLOCK_BG_CACHE.parent))
             tmp = Path(tmp_name)
@@ -272,26 +218,50 @@ def write_hyprlock_bg_cache(img_path: Path) -> None:
         print(f"theme-sync: hyprlock background cache not written: {exc}", file=sys.stderr)
 
 
+def _flower(side: int, petals: int, depth: float, turn: float) -> Image.Image:
+    """Mask of a round shape with soft waves along its edge, as wide as `side`."""
+    big, points = side * 4, []
+    for i in range(1440):
+        angle = math.tau * i / 1440
+        reach = big / 2 * (1 + depth * math.cos(petals * angle + turn)) / (1 + depth)
+        points.append((big / 2 + reach * math.cos(angle), big / 2 + reach * math.sin(angle)))
+    mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(mask).polygon(points, fill=255)
+    return mask.resize((side, side), Image.Resampling.LANCZOS)
+
+
+def write_hyprlock_clock(p: dict) -> bool:
+    """The two shapes behind hours and minutes, twice as large as shown (560 x 436, see hyprlock.conf)."""
+    tmp = HYPRLOCK_CLOCK_CACHE.with_suffix(".tmp")
+    try:
+        HYPRLOCK_CLOCK_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        side, size = 600, (1120, 872)
+        clock = Image.new("RGBA", size, (0, 0, 0, 0))
+        clock.paste(Image.new("RGB", (side, side), p["primary"]), (0, 0), _flower(side, 9, 0.05, 0.3))
+        clock.paste(Image.new("RGB", (side, side), p["tertiary"]), (size[0] - side, size[1] - side), _flower(side, 4, 0.1, math.pi))
+        clock.save(tmp, format="PNG")
+        os.replace(tmp, HYPRLOCK_CLOCK_CACHE)
+        return True
+    except Exception as exc:
+        tmp.unlink(missing_ok=True)
+        print(f"theme-sync: hyprlock clock shapes not written: {exc}", file=sys.stderr)
+        return False
+
+
 def write_hyprlock_theme(p: dict, img_path: Path = WALLPAPER_PATH) -> None:
     HYPRLOCK_COLORS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    # Dark digits need the shapes behind them; without the picture they are light
+    shapes = write_hyprlock_clock(p) or HYPRLOCK_CLOCK_CACHE.is_file()
     conf = (
-        "# Auto-generated by quickshell/theme-sync.py — do not edit by hand\n"
-        f"$accent = {_hex_rgba(p['accent'], 'ff')}\n"
-        f"$accent_soft = {_hex_rgba(p['accentSoft'], 'cc')}\n"
-        f"$accent_cyan = {_hex_rgba(p['accentCyan'], 'ee')}\n"
-        f"$bg_base = {_hex_rgba(p['bgBase'], 'ee')}\n"
-        f"$bg_surface = {_hex_rgba(p['bgSurface'], 'cc')}\n"
-        f"$border_subtle = {_hex_rgba(p['borderSubtle'], 'aa')}\n"
-        f"$border_focus = {_hex_rgba(p['borderFocus'], 'dd')}\n"
-        f"$text_primary = {_hex_rgba(p['textPrimary'], 'fa')}\n"
-        f"$text_secondary = {_hex_rgba(p['textSecondary'], 'dd')}\n"
-        f"$text_muted = {_hex_rgba(p['textMuted'], 'cc')}\n"
-        f"$accent_hex = ##{p['accent'].lstrip('#')}\n"
-        f"$text_primary_hex = ##{p['textPrimary'].lstrip('#')}\n"
-        f"$text_secondary_hex = ##{p['textSecondary'].lstrip('#')}\n"
-        "$danger = rgba(f7768eff)\n"
-        "$warning = rgba(e0af68ff)\n"
-        "$success = rgba(73dacaff)\n"
+        "# Auto-generated by quickshell/theme-sync.py, do not edit by hand\n"
+        f"$primary = {_hex_rgba(p['primary'])}\n"
+        f"$primary_hex = ##{p['primary'].lstrip('#')}\n"
+        f"$text = {_hex_rgba(p['onSurface'])}\n"
+        f"$text_dim_hex = ##{p['onSurfaceVariant'].lstrip('#')}\n"
+        f"$field = {_hex_rgba(p['surfaceContainerHigh'])}\n"
+        f"$error = {_hex_rgba(p['error'])}\n"
+        f"$hours = {_hex_rgba(p['onPrimary' if shapes else 'primary'])}\n"
+        f"$minutes = {_hex_rgba(p['onTertiary' if shapes else 'tertiary'])}\n"
     )
     qc.write_text(HYPRLOCK_COLORS_PATH, conf)
     write_hyprlock_bg_cache(img_path)
@@ -300,8 +270,8 @@ def write_hyprlock_theme(p: dict, img_path: Path = WALLPAPER_PATH) -> None:
 def apply_hyprland_borders(p: dict) -> None:
     lua_code = (
         f'hl.config({{ general = {{ col = {{ '
-        f'active_border = {{ colors = {{ "{p["borderActiveRgba"]}", "{p["borderActiveEndRgba"]}" }}, angle = 45 }}, '
-        f'inactive_border = "{p["borderInactiveRgba"]}" '
+        f'active_border = "{_hex_rgba(p["primary"])}", '
+        f'inactive_border = "{_hex_rgba(p["outlineVariant"], "aa")}" '
         f'}} }} }})'
     )
     subprocess.run(

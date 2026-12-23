@@ -2,12 +2,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Widgets
 import qs
 import qs.ui
 import "Markdown.js" as Markdown
 
 // One chat message. Assistant replies are plain text; reasoning, steps and executed
-// commands sit behind a single collapsible "Details" line.
+// commands sit behind a single line that expands.
 ColumnLayout {
     id: view
     required property var message
@@ -23,70 +24,81 @@ ColumnLayout {
     property bool expanded: false
     readonly property var blocks: Markdown.parse(message.text || "", Theme)
 
-    spacing: 6
+    readonly property color code: Theme.containerLowest
+
+    spacing: 4
 
     // ---- user message ----------------------------------------------------------
     Rectangle {
         visible: view.isUser
         Layout.alignment: Qt.AlignRight
         Layout.maximumWidth: view.width * 0.85
-        implicitWidth: userText.implicitWidth + 24
-        implicitHeight: userText.implicitHeight + 16
-        radius: Theme.radiusMedium
-        color: Theme.alpha(Theme.accent, 0.18)
-        border.width: 1
-        border.color: Theme.alpha(Theme.accent, 0.3)
+        implicitWidth: userText.width + 32
+        implicitHeight: userText.implicitHeight + 22
+        radius: 22
+        bottomRightRadius: 8
+        color: Theme.primaryContainer
 
+        // Width without wrapping. The TextEdit's own implicitWidth follows its width, which can loop.
+        Text {
+            id: userMeasure
+            visible: false
+            text: view.isUser ? view.message.text || "" : ""
+            textFormat: Text.PlainText
+            font: userText.font
+        }
         TextEdit {
             id: userText
-            x: 12
-            y: 8
-            width: Math.min(implicitWidth, view.width * 0.85 - 24)
-            text: view.message.text || ""
+            x: 16
+            y: 11
+            width: Math.min(Math.ceil(userMeasure.implicitWidth) + 2, view.width * 0.85 - 32)
+            text: userMeasure.text
             readOnly: true
             selectByMouse: true
             wrapMode: TextEdit.Wrap
-            color: Theme.textPrimary
-            selectionColor: Theme.alpha(Theme.accent, 0.4)
+            color: Theme.textOnPrimaryContainer
+            selectionColor: Theme.alpha(Theme.primary, 0.4)
             font.family: Theme.fontSans
             font.pixelSize: Theme.fontSize
+            font.variableAxes: Theme.axes(Theme.fontSize, 450, 0)
         }
     }
 
-    // ---- details line ------------------------------------------------------------
+    // ---- reasoning, steps and commands ---------------------------------------------
     Item {
         visible: view.hasDetails || (view.streaming && view.liveStatus !== "")
         Layout.fillWidth: true
-        implicitHeight: detailsRow.implicitHeight
+        Layout.leftMargin: 8
+        Layout.topMargin: 4
+        implicitHeight: 24
 
         RowLayout {
-            id: detailsRow
             anchors.fill: parent
-            spacing: 6
+            spacing: 5
 
             Icon {
-                icon: view.streaming ? "󰔟" : (view.expanded ? "󰅀" : "󰅂")
-                size: 12
-                color: view.thinking.length > 0 ? Theme.accent : Theme.textMuted
+                icon: view.streaming ? "sync" : (view.expanded ? "expand_less" : "expand_more")
+                size: 18
                 RotationAnimation on rotation {
                     running: view.streaming
                     loops: Animation.Infinite
-                    from: 0
-                    to: 360
+                    from: 360
+                    to: 0
                     duration: 1400
                 }
             }
             UiText {
                 Layout.fillWidth: true
-                small: true
+                size: 13
                 muted: true
                 text: {
                     if (view.streaming && view.liveStatus) return view.liveStatus;
                     const parts = [];
-                    if (view.thinking) parts.push("Reasoning");
-                    if (view.steps.length) parts.push(view.steps.length + (view.steps.length === 1 ? " step" : " steps"));
                     if (view.actions.length) parts.push(view.actions.length + (view.actions.length === 1 ? " command" : " commands"));
-                    return parts.join(" · ");
+                    if (view.steps.length) parts.push(view.steps.length + (view.steps.length === 1 ? " step" : " steps"));
+                    if (view.thinking) parts.push("reasoning");
+                    const line = parts.join(", ");
+                    return line.charAt(0).toUpperCase() + line.slice(1);
                 }
             }
         }
@@ -101,8 +113,9 @@ ColumnLayout {
     ColumnLayout {
         visible: (view.expanded || (view.streaming && view.thinking.length > 0)) && view.hasDetails
         Layout.fillWidth: true
-        Layout.leftMargin: 18
-        spacing: 6
+        Layout.leftMargin: 31
+        Layout.bottomMargin: 6
+        spacing: 8
 
         TextEdit {
             visible: view.thinking.length > 0
@@ -111,10 +124,9 @@ ColumnLayout {
             readOnly: true
             selectByMouse: true
             wrapMode: TextEdit.Wrap
-            color: Theme.textMuted
+            color: Theme.textDim
             font.family: Theme.fontSans
-            font.pixelSize: 12
-            font.italic: true
+            font.pixelSize: 13
         }
 
         Repeater {
@@ -122,28 +134,29 @@ ColumnLayout {
             delegate: ColumnLayout {
                 id: act
                 required property var modelData
+                readonly property bool done: modelData.status === "ok" || modelData.status === "saved"
                 Layout.fillWidth: true
-                spacing: 2
+                spacing: 3
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
-                    Icon {
-                        icon: act.modelData.status === "ok" || act.modelData.status === "saved" ? "󰄬" : act.modelData.status === "running" ? "󰔟" : "󰀦"
-                        size: 11
-                        color: act.modelData.status === "ok" || act.modelData.status === "saved" ? Theme.success : act.modelData.status === "running" ? Theme.textMuted : Theme.warning
+                    UiText { Layout.fillWidth: true; text: act.modelData.description || "Command"; size: 13; strong: true }
+                    UiText {
+                        visible: !act.done
+                        text: act.modelData.status === "running" ? "running" : String(act.modelData.status || "failed")
+                        size: 13
+                        color: act.modelData.status === "running" ? Theme.textDim : Theme.error
                     }
-                    UiText { Layout.fillWidth: true; text: act.modelData.description || ""; small: true }
                 }
                 TextEdit {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 17
-                    text: "$ " + (act.modelData.command || "") + (act.modelData.output ? "\n" + act.modelData.output : "")
+                    text: (act.modelData.command || "") + (act.modelData.output ? "\n" + act.modelData.output : "")
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextEdit.WrapAnywhere
-                    color: Theme.textSecondary
+                    color: Theme.textDim
                     font.family: Theme.fontMono
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                 }
             }
         }
@@ -154,21 +167,60 @@ ColumnLayout {
                 required property var modelData
                 Layout.fillWidth: true
                 text: (modelData.time ? modelData.time + "  " : "") + (modelData.title || "")
-                small: true
+                size: 13
                 muted: true
             }
         }
     }
 
-    // ---- markdown body -------------------------------------------------------------
-    Repeater {
-        model: view.isUser ? [] : view.blocks
-        delegate: Loader {
-            id: block
-            required property var modelData
-            Layout.fillWidth: true
-            sourceComponent: ({ rich: richBlock, quote: quoteBlock, code: codeBlock, table: tableBlock, divider: dividerBlock })[modelData.type]
-            property var blockData: modelData
+    // ---- reply: short ones hug their text, code and tables use the full width -------
+    Rectangle {
+        id: bubble
+        visible: !view.isUser && view.blocks.length > 0
+        property int created: 0          // itemAt() is no binding dependency, so count the rows as they appear
+        readonly property real natural: {
+            let widest = created * 0;
+            for (let i = 0; i < body.count; i++) {
+                const item = body.itemAt(i);
+                if (item) widest = Math.max(widest, item.natural);
+            }
+            return widest;
+        }
+        Layout.preferredWidth: Math.min(view.width - 20, natural + 34)
+        implicitHeight: bodyColumn.implicitHeight + 24
+        radius: 22
+        bottomLeftRadius: 8
+        color: Theme.containerHigh
+
+        ColumnLayout {
+            id: bodyColumn
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12; leftMargin: 16; rightMargin: 16 }
+            spacing: 6
+
+            Repeater {
+                id: body
+                model: view.isUser ? [] : view.blocks
+                onItemAdded: bubble.created++
+                delegate: Loader {
+                    id: block
+                    required property var modelData
+                    readonly property real natural: modelData.type === "rich" ? measure.implicitWidth : 10000
+                    property var blockData: modelData
+                    Layout.fillWidth: true
+
+                    // Width of the text without wrapping
+                    Text {
+                        id: measure
+                        visible: false
+                        text: block.modelData.type === "rich" ? block.modelData.html || "" : ""
+                        textFormat: Text.RichText
+                        font.family: Theme.fontSans
+                        font.pixelSize: Theme.fontSize
+                    }
+
+                    sourceComponent: ({ rich: richBlock, quote: quoteBlock, code: codeBlock, table: tableBlock, divider: dividerBlock })[modelData.type]
+                }
+            }
         }
     }
 
@@ -180,8 +232,8 @@ ColumnLayout {
             text: blockData.html || ""
             textFormat: Text.RichText
             wrapMode: Text.Wrap
-            color: Theme.textPrimary
-            linkColor: Theme.accent
+            color: Theme.text
+            linkColor: Theme.primary
             font.family: Theme.fontSans
             font.pixelSize: Theme.fontSize
             onLinkActivated: (link) => {
@@ -198,15 +250,15 @@ ColumnLayout {
             property var blockData: parent ? parent.blockData : ({})
             width: parent ? parent.width : 0
             implicitHeight: quoteText.implicitHeight
-            Rectangle { width: 2; height: parent.height; radius: 1; color: Theme.borderFocus }
+            Rectangle { width: 4; height: parent.height; radius: 2; color: Theme.outlineVariant }
             Text {
                 id: quoteText
-                x: 12
-                width: parent.width - 12
+                x: 14
+                width: parent.width - 14
                 text: parent.blockData.html || ""
                 textFormat: Text.RichText
                 wrapMode: Text.Wrap
-                color: Theme.textSecondary
+                color: Theme.textDim
                 font.family: Theme.fontSans
                 font.pixelSize: Theme.fontSize
             }
@@ -215,7 +267,7 @@ ColumnLayout {
 
     Component {
         id: dividerBlock
-        Rectangle { width: parent ? parent.width : 0; implicitHeight: 1; color: Theme.borderSubtle }
+        Rectangle { width: parent ? parent.width : 0; implicitHeight: 1; color: Theme.outlineVariant }
     }
 
     Component {
@@ -224,30 +276,28 @@ ColumnLayout {
             id: code
             property var blockData: parent ? parent.blockData : ({})
             width: parent ? parent.width : 0
-            implicitHeight: codeFlick.height + 30
-            radius: Theme.radiusSmall
-            color: Theme.bgSurface
+            implicitHeight: codeFlick.height + 44
+            radius: 16
+            color: view.code
 
             UiText {
-                x: 12
-                y: 6
+                x: 14
+                y: 9
                 text: code.blockData.lang || "code"
                 small: true
                 muted: true
-                mono: true
             }
             IconButton {
-                anchors { right: parent.right; top: parent.top; margins: 2 }
-                size: 24
-                iconSize: 12
-                icon: "󰆏"
+                anchors { right: parent.right; top: parent.top; margins: 4 }
+                size: 28
+                icon: "content_copy"
                 onClicked: view.copyRequested(code.blockData.code || "")
             }
             Flickable {
                 id: codeFlick
-                x: 12
-                y: 26
-                width: parent.width - 24
+                x: 14
+                y: 32
+                width: parent.width - 28
                 height: codeText.implicitHeight + 4
                 contentWidth: Math.max(width, codeText.implicitWidth)
                 flickableDirection: Flickable.HorizontalFlick
@@ -259,7 +309,7 @@ ColumnLayout {
                     textFormat: TextEdit.RichText
                     readOnly: true
                     selectByMouse: true
-                    color: Theme.textPrimary
+                    color: Theme.text
                     font.family: Theme.fontMono
                     font.pixelSize: 12
                 }
@@ -269,56 +319,55 @@ ColumnLayout {
 
     Component {
         id: tableBlock
-        Rectangle {
+        Item {
             id: table
             property var blockData: parent ? parent.blockData : ({})
             readonly property int columns: (blockData.header || []).length
-            readonly property real cellWidth: Math.max(110, (width - 2) / Math.max(1, columns))
+            readonly property real cellWidth: Math.max(110, width / Math.max(1, columns))
             width: parent ? parent.width : 0
-            implicitHeight: tableFlick.height + 2
-            radius: Theme.radiusSmall
-            color: "transparent"
-            border.width: 1
-            border.color: Theme.borderSubtle
-            clip: true
+            implicitHeight: tableFlick.height
 
-            Flickable {
-                id: tableFlick
-                x: 1
-                y: 1
-                width: parent.width - 2
-                height: grid.implicitHeight
-                contentWidth: Math.max(width, grid.implicitWidth)
-                flickableDirection: Flickable.HorizontalFlick
-                boundsBehavior: Flickable.StopAtBounds
+            ClippingRectangle {
+                anchors.fill: parent
+                radius: 16
+                color: view.code
 
-                Column {
-                    id: grid
-                    Repeater {
-                        model: [table.blockData.header || []].concat(table.blockData.rows || [])
-                        delegate: Row {
-                            id: tableRow
-                            required property var modelData
-                            required property int index
-                            Repeater {
-                                model: tableRow.modelData
-                                delegate: Rectangle {
-                                    required property string modelData
-                                    width: table.cellWidth
-                                    height: cellText.implicitHeight + 12
-                                    color: tableRow.index === 0 ? Theme.bgSurface : "transparent"
-                                    Text {
-                                        id: cellText
-                                        x: 8
-                                        y: 6
-                                        width: parent.width - 16
-                                        text: parent.modelData
-                                        textFormat: Text.RichText
-                                        wrapMode: Text.Wrap
-                                        color: Theme.textPrimary
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 12
-                                        font.weight: tableRow.index === 0 ? Font.DemiBold : Font.Normal
+                Flickable {
+                    id: tableFlick
+                    width: parent.width
+                    height: grid.implicitHeight
+                    contentWidth: Math.max(width, grid.implicitWidth)
+                    flickableDirection: Flickable.HorizontalFlick
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Column {
+                        id: grid
+                        Repeater {
+                            model: [table.blockData.header || []].concat(table.blockData.rows || [])
+                            delegate: Row {
+                                id: tableRow
+                                required property var modelData
+                                required property int index
+                                Repeater {
+                                    model: tableRow.modelData
+                                    delegate: Rectangle {
+                                        required property string modelData
+                                        width: table.cellWidth
+                                        height: cellText.implicitHeight + 14
+                                        color: tableRow.index === 0 ? Theme.containerHighest : "transparent"
+                                        Text {
+                                            id: cellText
+                                            x: 12
+                                            y: 7
+                                            width: parent.width - 20
+                                            text: parent.modelData
+                                            textFormat: Text.RichText
+                                            wrapMode: Text.Wrap
+                                            color: Theme.text
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 13
+                                            font.variableAxes: Theme.axes(13, tableRow.index === 0 ? 600 : 450, 0)
+                                        }
                                     }
                                 }
                             }
@@ -328,10 +377,9 @@ ColumnLayout {
             }
 
             IconButton {
-                anchors { right: parent.right; top: parent.top; margins: 2 }
-                size: 22
-                iconSize: 11
-                icon: "󰆏"
+                anchors { right: parent.right; top: parent.top; margins: 3 }
+                size: 26
+                icon: "content_copy"
                 visible: tableHover.hovered
                 onClicked: view.copyRequested(table.blockData.raw || "")
             }
@@ -339,14 +387,19 @@ ColumnLayout {
         }
     }
 
-    // ---- footer (copy) ---------------------------------------------------------
-    RowLayout {
+    // ---- copy and time, in the gap below the reply -----------------------------------
+    Item {
         visible: !view.isUser && !view.streaming && (view.message.text || "") !== ""
-        spacing: 4
-        opacity: hover.hovered ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 120 } }
-        IconButton { size: 22; iconSize: 11; icon: "󰆏"; onClicked: view.copyRequested(view.message.text || "") }
-        UiText { text: view.message.timestamp || ""; small: true; muted: true }
+        implicitWidth: footer.implicitWidth
+        implicitHeight: 10
+        RowLayout {
+            id: footer
+            spacing: 4
+            opacity: hover.hovered ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120 } }
+            IconButton { Layout.leftMargin: 6; size: 22; iconSize: 15; icon: "content_copy"; onClicked: view.copyRequested(view.message.text || "") }
+            UiText { text: view.message.timestamp || ""; small: true; muted: true }
+        }
     }
 
     HoverHandler { id: hover }

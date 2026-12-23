@@ -34,6 +34,10 @@ Modular Quickshell top bar, native Freedesktop notification daemon, workspace sn
   </tr>
 </table>
 
+## Look
+
+Everything takes its colours from the wallpaper: one seed colour, from which bar, popups, AI window, notifications, the HyprLink desktop app and the phone compute the same Material palette. A switch in the wallpaper popup turns that off and uses the fixed default colour. Nothing is loaded from the network: the fonts live in [`quickshell/fonts`](quickshell/fonts), and `stow_all.sh` makes them known to fontconfig. All pictures here show invented data.
+
 ## What's included
 
 | Module | Features |
@@ -104,3 +108,5 @@ hl.window_rule({
 ## License
 
 [GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE)
+
+Bundled fonts: Google Sans Flex ([SIL Open Font License 1.1](quickshell/fonts/GoogleSansFlex-OFL.txt)) and HyprLink Icons, a selection of Material Icons ([CC BY 4.0](quickshell/fonts/HyprLinkIcons-LICENSE.txt)).

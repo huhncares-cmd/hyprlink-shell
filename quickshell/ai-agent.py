@@ -13,15 +13,11 @@ import os
 import sys
 from pathlib import Path
 
-try:
-    from hyprlink_desktop import ai_agent as _agent
-except ImportError:
-    _dev_env = os.environ.get("HYPRLINK_DEV_PATH", "").strip()
-    if _dev_env and Path(_dev_env).is_dir():
-        sys.path.insert(0, _dev_env)
-        from hyprlink_desktop import ai_agent as _agent
-    else:
-        raise
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hyprlink_package  # noqa: E402
+
+hyprlink_package.ensure()
+from hyprlink_desktop import ai_agent as _agent  # noqa: E402
 
 
 def _dispatch() -> None:

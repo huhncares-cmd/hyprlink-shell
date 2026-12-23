@@ -1,29 +1,23 @@
 import QtQuick
 import qs
 
-// Body text with the shell's typography. `muted`/`small`/`strong` cover most variations.
-// The line box is balanced so capitals and digits sit in the optical centre (Adwaita Sans has
-// more room below the baseline than above cap height, which made labels look low).
+// Text in the shell's typeface. `muted`/`small`/`strong`/`mono` cover running text,
+// `title` is the rounder, heavier cut for headings and big numbers.
 Text {
     id: label
     property bool muted: false
     property bool small: false
     property bool strong: false
     property bool mono: false
+    property bool title: false
+    property real size: small ? Theme.fontSmall : title ? 17 : Theme.fontSize
 
-    // > 0: capitals sit below the box centre by this much.
-    readonly property real capShift: (fontInfo.ascent - fontInfo.descent - capMetrics.tightBoundingRect.height) / 2
-
-    color: muted ? Theme.textMuted : Theme.textPrimary
+    color: muted ? Theme.textDim : Theme.text
     textFormat: Text.PlainText
     font.family: mono ? Theme.fontMono : Theme.fontSans
-    font.pixelSize: small ? Theme.fontSmall : Theme.fontSize
-    font.weight: strong ? Font.DemiBold : Font.Normal
+    font.pixelSize: size
+    font.variableAxes: mono ? ({}) : Theme.axes(size, title || strong ? 600 : 450, title ? 100 : 0)
+    font.weight: mono && strong ? Font.DemiBold : Font.Normal
     elide: Text.ElideRight
     verticalAlignment: Text.AlignVCenter
-    topPadding: Math.max(0, -2 * capShift)
-    bottomPadding: Math.max(0, 2 * capShift)
-
-    FontMetrics { id: fontInfo; font: label.font }
-    TextMetrics { id: capMetrics; font: label.font; text: "H" }
 }

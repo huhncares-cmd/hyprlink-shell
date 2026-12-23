@@ -1,30 +1,38 @@
 import QtQuick
 import qs
 
-// Flat square button with a glyph; highlighted while `active`.
+// Round icon button: quiet until hovered, filled while `active`, or always filled with `tonal`.
 Rectangle {
     id: btn
     property string icon: ""
-    property int size: 30
-    property int iconSize: 15
+    property int size: 36
+    property int iconSize: Math.round(size * 0.56)
     property bool active: false
+    property bool tonal: false
     property bool danger: false
-    property color iconColor: active ? Theme.accent : (ma.containsMouse ? (danger ? Theme.danger : Theme.textPrimary) : Theme.textSecondary)
+    property color ink: Theme.textDim
     readonly property bool hovered: ma.containsMouse
+    readonly property color fg: active ? Theme.textOnPrimary
+        : danger && hovered ? Theme.textOnErrorContainer
+        : tonal ? Theme.textOnSecondaryContainer : hovered && ink === Theme.textDim ? Theme.text : ink
     signal clicked()
 
     implicitWidth: size
     implicitHeight: size
-    radius: Theme.radiusSmall
-    color: active ? Theme.alpha(Theme.accent, 0.14) : (ma.containsMouse ? Theme.bgHover : "transparent")
+    radius: ma.pressed ? size * 0.32 : size / 2
+    color: active ? Theme.primary
+         : danger && hovered ? Theme.errorContainer
+         : tonal ? Theme.secondaryContainer
+         : hovered ? Theme.alpha(Theme.text, 0.1) : "transparent"
     opacity: enabled ? 1 : 0.4
+    Behavior on radius { NumberAnimation { duration: 120 } }
     Behavior on color { ColorAnimation { duration: 120 } }
 
     Icon {
         anchors.centerIn: parent
         icon: btn.icon
         size: btn.iconSize
-        color: btn.iconColor
+        color: btn.fg
     }
 
     MouseArea {

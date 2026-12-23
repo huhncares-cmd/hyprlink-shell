@@ -14,18 +14,11 @@ ColumnLayout {
 
     Component.onCompleted: NotificationStore.markRead()
 
-    SectionHeader {
-        Layout.fillWidth: true
-        title: "Notifications"
-        icon: NotificationStore.dnd ? "󰂛" : "󰂚"
-        tint: NotificationStore.dnd ? Theme.warning : Theme.accent
-        subtitle: NotificationStore.dnd ? "Muted (Do Not Disturb)" : (NotificationStore.history.length + " saved")
-
+    Heading {
+        title: NotificationStore.dnd ? "Notifications are muted" : NotificationStore.history.length > 0 ? "Notifications" : "No notifications"
         IconButton {
             visible: NotificationStore.history.length > 0
-            icon: "󰎟"
-            size: 26
-            iconSize: 13
+            icon: "delete_sweep"
             danger: true
             onClicked: NotificationStore.clearHistory()
         }
@@ -43,76 +36,45 @@ ColumnLayout {
         Repeater {
             model: NotificationStore.history
 
-            delegate: Rectangle {
-                id: hCard
+            delegate: GroupBox {
+                id: entry
                 required property var modelData
                 readonly property bool isCritical: modelData.urgency === NotificationUrgency.Critical
-                Layout.fillWidth: true
-                implicitHeight: hCol.implicitHeight + 18
-                radius: Theme.radiusMedium
-                color: Theme.bgSurface
-                border.width: 1
-                border.color: isCritical ? Theme.alpha(Theme.danger, 0.45) : Theme.alpha(Theme.borderSubtle, 0.6)
+                readonly property color ink: isCritical ? Theme.textOnErrorContainer : Theme.text
+                readonly property color dim: isCritical ? Theme.textOnErrorContainer : Theme.textDim
+                base: isCritical ? Theme.errorContainer : Theme.containerHigh
+                padding: 10
+                spacing: 1
 
-                ColumnLayout {
-                    id: hCol
-                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 9 }
-                    spacing: 3
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        UiText {
-                            text: hCard.modelData.appName || "System"
-                            small: true
-                            strong: true
-                            color: hCard.isCritical ? Theme.danger : Theme.accent
-                        }
-                        UiText {
-                            text: "· " + (hCard.modelData.time || "")
-                            small: true
-                            muted: true
-                        }
-                        Item { Layout.fillWidth: true }
-                        IconButton {
-                            icon: "󰅖"
-                            size: 22
-                            iconSize: 11
-                            onClicked: NotificationStore.removeHistoryItem(hCard.modelData.seq)
-                        }
-                    }
-
-                    UiText {
-                        Layout.fillWidth: true
-                        visible: (hCard.modelData.summary || "") !== ""
-                        text: hCard.modelData.summary || ""
-                        textFormat: Text.PlainText
-                        strong: true
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                    }
-
-                    UiText {
-                        Layout.fillWidth: true
-                        visible: (hCard.modelData.body || "") !== ""
-                        text: hCard.modelData.body || ""
-                        textFormat: Text.PlainText
-                        small: true
-                        muted: true
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 3
-                        elide: Text.ElideRight
-                    }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 6
+                    spacing: 8
+                    UiText { Layout.fillWidth: true; text: entry.modelData.appName || "System"; small: true; color: entry.dim }
+                    UiText { text: entry.modelData.time || ""; small: true; color: entry.dim }
+                    IconButton { icon: "close"; size: 26; onClicked: NotificationStore.removeHistoryItem(entry.modelData.seq) }
+                }
+                UiText {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 6
+                    visible: text !== ""
+                    text: entry.modelData.summary || ""
+                    strong: true
+                    color: entry.ink
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                }
+                UiText {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 6
+                    Layout.bottomMargin: 4
+                    visible: text !== ""
+                    text: entry.modelData.body || ""
+                    color: entry.dim
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 3
                 }
             }
         }
-    }
-
-    UiText {
-        Layout.fillWidth: true
-        visible: NotificationStore.history.length === 0
-        text: "No notifications"
-        muted: true
     }
 }

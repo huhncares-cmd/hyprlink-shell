@@ -65,4 +65,14 @@ for pkg in "${PACKAGES[@]}"; do
     stow --restow --no-folding --ignore="__pycache__" --dir="$DOTFILES_DIR" --target="$target" "$pkg"
 done
 
+# hyprlock and Ulauncher find the shell's fonts through fontconfig
+if [[ " ${PACKAGES[*]} " == *" quickshell "* ]]; then
+    FONT_LINK="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/hyprlink-shell"
+    if [[ -L "$FONT_LINK" || ! -e "$FONT_LINK" ]]; then
+        mkdir -p "$(dirname "$FONT_LINK")"
+        ln -sfn "$DOTFILES_DIR/quickshell/fonts" "$FONT_LINK"
+        command -v fc-cache &>/dev/null && fc-cache "$(dirname "$FONT_LINK")" || true
+    fi
+fi
+
 echo "Done: linked ${#PACKAGES[@]} package(s) into $CONFIG_DEST."

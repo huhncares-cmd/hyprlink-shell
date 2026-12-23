@@ -2,56 +2,58 @@ import QtQuick
 import QtQuick.Layouts
 import qs
 
-// Compact bar button: glyph + optional label, highlighted while its popup is open.
+// Button inside a bar island: icon and/or label, filled while its popup is open.
 Rectangle {
     id: pill
     property string icon: ""
     property string label: ""
-    property color iconColor: Theme.textSecondary
+    property string detail: ""        // quieter text in front of the label
+    property color iconColor: Theme.textDim
     property bool active: false
-    // Quick tool (clipboard, wallpaper): always tinted so it stands out from passive tray icons.
-    property bool tool: false
     property int badgeCount: 0
+    property int maxLabel: 170
+    readonly property color ink: active ? Theme.textOnPrimary : Theme.text
     signal clicked(var mouse)
     signal scrolled(int delta)
 
-    implicitHeight: 28
-    implicitWidth: row.implicitWidth + 18
-    radius: 14
-    color: active ? Theme.alpha(Theme.accent, 0.24)
-         : tool ? Theme.alpha(Theme.accent, ma.containsMouse ? 0.2 : 0.11)
-         : (ma.containsMouse ? Theme.bgHover : "transparent")
-    border.width: tool ? 1 : 0
-    border.color: Theme.alpha(Theme.accent, active ? 0.5 : 0.28)
+    implicitHeight: 30
+    implicitWidth: label === "" && badgeCount === 0 ? 36 : row.implicitWidth + 22
+    radius: ma.pressed ? 10 : height / 2
+    color: active ? Theme.primary : ma.containsMouse ? Theme.containerHighest : "transparent"
     Behavior on color { ColorAnimation { duration: 120 } }
+    Behavior on radius { NumberAnimation { duration: 120 } }
 
     RowLayout {
         id: row
         anchors.centerIn: parent
-        spacing: 6
+        spacing: 7
         Icon {
+            visible: pill.icon !== ""
             icon: pill.icon
-            color: pill.active || pill.tool ? Theme.accent : pill.iconColor
+            size: 19
+            color: pill.active ? pill.ink : pill.iconColor
         }
+        UiText { visible: text !== ""; text: pill.detail; color: pill.active ? pill.ink : Theme.textDim }
         UiText {
-            visible: pill.label !== ""
+            visible: text !== ""
             text: pill.label
             strong: true
-            Layout.maximumWidth: 160
+            color: pill.ink
+            Layout.maximumWidth: pill.maxLabel
         }
         Rectangle {
             visible: pill.badgeCount > 0
-            implicitHeight: 16
-            implicitWidth: Math.max(16, badgeTxt.implicitWidth + 8)
-            radius: 8
-            color: Theme.accent
+            implicitHeight: 18
+            implicitWidth: Math.max(18, badge.implicitWidth + 10)
+            radius: 9
+            color: pill.active ? Theme.textOnPrimary : Theme.primary
             UiText {
-                id: badgeTxt
+                id: badge
                 anchors.centerIn: parent
                 text: pill.badgeCount > 99 ? "99+" : String(pill.badgeCount)
                 small: true
                 strong: true
-                color: Theme.bgBase
+                color: pill.active ? Theme.primary : Theme.textOnPrimary
             }
         }
     }

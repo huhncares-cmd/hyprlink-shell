@@ -2,10 +2,11 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Services.Mpris
+import Quickshell.Widgets
 import qs
 import qs.ui
 
-// Compact MPRIS media player popup opened from the center media pill.
+// MPRIS media player popup opened from the center media pill.
 ColumnLayout {
     id: root
     spacing: 12
@@ -41,6 +42,8 @@ ColumnLayout {
         }
     }
 
+    Title { visible: root.player === null; title: "Nothing is playing" }
+
     // ---- player switcher (only shown when 2+ players exist) ---------------
     Flow {
         Layout.fillWidth: true
@@ -49,68 +52,28 @@ ColumnLayout {
 
         Repeater {
             model: root.players
-            delegate: Rectangle {
-                id: pChip
+            delegate: OptionChip {
                 required property var modelData
                 required property int index
-                readonly property bool current: root.player === modelData
-                implicitHeight: 24
-                implicitWidth: pChipRow.implicitWidth + 16
-                radius: 12
-                color: current ? Theme.alpha(Theme.accent, 0.2) : (pMa.containsMouse ? Theme.bgHover : Theme.bgSurface)
-                border.width: 1
-                border.color: current ? Theme.alpha(Theme.accent, 0.5) : Theme.alpha(Theme.borderSubtle, 0.6)
-
-                RowLayout {
-                    id: pChipRow
-                    anchors.centerIn: parent
-                    spacing: 5
-                    Icon {
-                        icon: pChip.modelData.isPlaying ? "󰐊" : "󰏤"
-                        size: 11
-                        color: pChip.current ? Theme.accent : Theme.textMuted
-                    }
-                    UiText {
-                        text: pChip.modelData.identity || "Player"
-                        small: true
-                        strong: pChip.current
-                        color: pChip.current ? Theme.textPrimary : Theme.textSecondary
-                        Layout.maximumWidth: 110
-                    }
-                }
-                MouseArea {
-                    id: pMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.selectedIndex = pChip.index
-                }
+                icon: modelData.isPlaying ? "play_arrow" : "pause"
+                label: modelData.identity || "Player"
+                on: root.player === modelData
+                onToggled: root.selectedIndex = index
             }
         }
     }
 
-    // ---- empty state ------------------------------------------------------
-    UiText {
-        visible: root.player === null
-        Layout.fillWidth: true
-        text: "Nothing playing"
-        muted: true
-    }
-
-    // ---- artwork + metadata -----------------------------------------------
+    // ---- cover, title -------------------------------------------------------
     RowLayout {
         visible: root.player !== null
         Layout.fillWidth: true
-        spacing: 12
+        spacing: 16
 
-        Rectangle {
-            Layout.preferredWidth: 68
-            Layout.preferredHeight: 68
-            radius: Theme.radiusMedium
-            color: Theme.bgSurface
-            border.width: 1
-            border.color: Theme.alpha(Theme.borderSubtle, 0.7)
-            clip: true
+        ClippingRectangle {
+            Layout.preferredWidth: 104
+            Layout.preferredHeight: 104
+            radius: Theme.radiusOuter
+            color: Theme.primaryContainer
 
             Image {
                 id: artImg
@@ -118,136 +81,106 @@ ColumnLayout {
                 source: root.player && root.player.trackArtUrl ? root.player.trackArtUrl : ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
-                smooth: true
                 visible: status === Image.Ready
             }
-
             Icon {
                 anchors.centerIn: parent
                 visible: artImg.status !== Image.Ready
-                icon: "󰎈"
-                size: 26
-                color: Theme.accent
+                icon: "music_note"
+                size: 40
+                color: Theme.textOnPrimaryContainer
             }
         }
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 3
+            spacing: 2
 
             UiText {
                 Layout.fillWidth: true
                 text: root.player ? (root.player.trackTitle || "Unknown track") : ""
-                strong: true
+                title: true
+                size: 19
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
-                elide: Text.ElideRight
             }
-
             UiText {
                 Layout.fillWidth: true
                 visible: text !== ""
                 text: root.player ? (root.player.trackArtist || "") : ""
-                color: Theme.textSecondary
-                small: true
             }
-
             UiText {
                 Layout.fillWidth: true
                 visible: text !== ""
-                text: {
-                    if (!root.player) return "";
-                    const parts = [];
-                    if (root.player.trackAlbum) parts.push(root.player.trackAlbum);
-                    if (root.player.identity) parts.push(root.player.identity);
-                    return parts.join(" · ");
-                }
+                text: root.player ? [root.player.trackAlbum, root.player.identity].filter(t => t).join(", ") : ""
                 muted: true
-                small: true
+                size: 13
             }
         }
     }
 
-    // ---- seek bar + timestamps --------------------------------------------
-    ColumnLayout {
+    // ---- position ------------------------------------------------------------
+    Level {
         visible: root.player !== null && root.player.length > 0
         Layout.fillWidth: true
-        spacing: 2
-
-        Slider {
-            Layout.fillWidth: true
-            enabled: root.player !== null && root.player.canSeek
-            value: root.player && root.player.length > 0
-                ? Math.max(0, Math.min(1, root.player.position / root.player.length))
-                : 0
-            wheelStep: 0.02
-            onMoved: (v) => {
-                if (root.player && root.player.canSeek && root.player.length > 0) {
-                    root.player.position = v * root.player.length;
-                }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            UiText {
-                text: root.player ? root.fmtTime(root.player.position) : "0:00"
-                mono: true
-                small: true
-                muted: true
-            }
-            Item { Layout.fillWidth: true }
-            UiText {
-                text: root.player ? root.fmtTime(root.player.length) : "0:00"
-                mono: true
-                small: true
-                muted: true
+        thickness: 18
+        enabled: root.player !== null && root.player.canSeek
+        value: root.player && root.player.length > 0
+            ? Math.max(0, Math.min(1, root.player.position / root.player.length))
+            : 0
+        wheelStep: 0.02
+        onMoved: (v) => {
+            if (root.player && root.player.canSeek && root.player.length > 0) {
+                root.player.position = v * root.player.length;
             }
         }
     }
+    RowLayout {
+        visible: root.player !== null && root.player.length > 0
+        Layout.fillWidth: true
+        Layout.topMargin: -8
+        Layout.leftMargin: 4
+        Layout.rightMargin: 4
+        UiText { Layout.fillWidth: true; text: root.player ? root.fmtTime(root.player.position) : "0:00"; muted: true; size: 13 }
+        UiText { text: root.player ? root.fmtTime(root.player.length) : "0:00"; muted: true; size: 13 }
+    }
 
-    // ---- playback controls ------------------------------------------------
+    // ---- playback -------------------------------------------------------------
     RowLayout {
         visible: root.player !== null
         Layout.fillWidth: true
-        spacing: 8
-
-        Item { Layout.fillWidth: true }
+        spacing: 6
 
         IconButton {
             visible: root.player !== null && root.player.shuffleSupported
-            icon: "󰒟"
-            size: 32
-            iconSize: 15
+            icon: "shuffle"
+            size: 44
             active: root.player !== null && root.player.shuffle
             onClicked: {
                 if (root.player && root.player.shuffleSupported) root.player.shuffle = !root.player.shuffle;
             }
         }
-
         IconButton {
-            icon: "󰒮"
-            size: 34
-            iconSize: 17
+            icon: "skip_previous"
+            size: 52
+            tonal: true
             enabled: root.player !== null && root.player.canGoPrevious
             onClicked: if (root.player) root.player.previous()
         }
-
+        // Round while paused, squarer while playing, like Android's player.
         Rectangle {
-            id: playBtn
-            implicitWidth: 42
-            implicitHeight: 42
-            radius: 21
-            color: playMa.containsMouse ? Theme.alpha(Theme.accent, 0.88) : Theme.accent
-            Behavior on color { ColorAnimation { duration: 120 } }
-
+            Layout.fillWidth: true
+            implicitHeight: 52
+            radius: root.player && root.player.isPlaying ? 16 : 26
+            color: Theme.primary
+            Behavior on radius { NumberAnimation { duration: 180 } }
+            Rectangle { anchors.fill: parent; radius: parent.radius; color: Theme.textOnPrimary; opacity: playMa.containsMouse ? 0.1 : 0 }
             Icon {
                 anchors.centerIn: parent
-                icon: root.player && root.player.isPlaying ? "󰏤" : "󰐊"
-                size: 19
-                color: Theme.bgBase
+                icon: root.player && root.player.isPlaying ? "pause" : "play_arrow"
+                size: 28
+                color: Theme.textOnPrimary
             }
-
             MouseArea {
                 id: playMa
                 anchors.fill: parent
@@ -256,21 +189,18 @@ ColumnLayout {
                 onClicked: if (root.player && root.player.canTogglePlaying) root.player.togglePlaying()
             }
         }
-
         IconButton {
-            icon: "󰒭"
-            size: 34
-            iconSize: 17
+            icon: "skip_next"
+            size: 52
+            tonal: true
             enabled: root.player !== null && root.player.canGoNext
             onClicked: if (root.player) root.player.next()
         }
-
         IconButton {
             visible: root.player !== null && root.player.loopSupported
             readonly property int loopState: root.player ? root.player.loopState : MprisLoopState.None
-            icon: loopState === MprisLoopState.Track ? "󰑘" : "󰑖"
-            size: 32
-            iconSize: 15
+            icon: loopState === MprisLoopState.Track ? "repeat_one" : "repeat"
+            size: 44
             active: loopState !== MprisLoopState.None
             onClicked: {
                 if (!root.player || !root.player.loopSupported) return;
@@ -279,33 +209,15 @@ ColumnLayout {
                 else root.player.loopState = MprisLoopState.None;
             }
         }
-
-        Item { Layout.fillWidth: true }
     }
 
     // ---- player volume (if supported) -------------------------------------
-    RowLayout {
+    Level {
         visible: root.player !== null && root.player.volumeSupported
         Layout.fillWidth: true
-        spacing: 8
-
-        Icon {
-            icon: root.player && root.player.volume > 0 ? "󰕾" : "󰝟"
-            size: 14
-            color: Theme.textMuted
-        }
-        Slider {
-            Layout.fillWidth: true
-            value: root.player ? Math.max(0, Math.min(1, root.player.volume)) : 0
-            onMoved: (v) => { if (root.player && root.player.volumeSupported) root.player.volume = v; }
-        }
-        UiText {
-            Layout.preferredWidth: 34
-            horizontalAlignment: Text.AlignRight
-            text: root.player ? Math.round(root.player.volume * 100) + "%" : ""
-            mono: true
-            small: true
-            muted: true
-        }
+        icon: root.player && root.player.volume > 0 ? "volume_up" : "volume_off"
+        value: root.player ? root.player.volume : 0
+        label: Math.round(value * 100) + "%"
+        onMoved: (v) => { if (root.player && root.player.volumeSupported) root.player.volume = v; }
     }
 }

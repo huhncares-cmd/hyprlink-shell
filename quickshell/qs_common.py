@@ -13,6 +13,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import material
+
 HOME = Path.home()
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_DIR = HOME / ".local" / "share" / "quickshell-ai"
@@ -20,25 +22,36 @@ RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()
 
 PALETTE_PATH = SCRIPT_DIR / "palette.json"
 
-DEFAULT_PALETTE = {
-    "mode": "default",
-    "bgBase": "#101216",
-    "bgSurface": "#191d24",
-    "bgElevated": "#222731",
-    "bgHover": "#2b3240",
-    "bgActive": "#343c4d",
-    "borderSubtle": "#2b3240",
-    "borderFocus": "#414b5f",
-    "textPrimary": "#f2f4f8",
-    "textSecondary": "#c4cad6",
-    "textMuted": "#858e9e",
-    "accent": "#7aa2f7",
-    "accentSoft": "#233252",
-    "accentCyan": "#7dcfff",
-    "success": "#73daca",
-    "warning": "#e0af68",
-    "danger": "#f7768e",
-}
+# Colour the shell uses without a wallpaper theme.
+DEFAULT_SEED = "#8686df"
+
+
+def make_palette(seed: str = DEFAULT_SEED, mode: str = "default") -> dict[str, str]:
+    """palette.json: Material roles for Quickshell and the HyprLink apps, plus the names other tools read."""
+    roles = material.scheme(seed)
+    return {
+        "mode": mode,
+        "seed": seed,
+        **roles,
+        # Read by the terminal page, Ulauncher, Hyprland, hyprlock and HyprLink before 3.0
+        "bgBase": roles["surface"],
+        "bgSurface": roles["surfaceContainer"],
+        "bgElevated": roles["surfaceContainerHigh"],
+        "bgHover": roles["surfaceContainerHighest"],
+        "bgActive": roles["secondaryContainer"],
+        "borderSubtle": roles["outlineVariant"],
+        "borderFocus": roles["outline"],
+        "textPrimary": roles["onSurface"],
+        "textSecondary": roles["onSurfaceVariant"],
+        "textMuted": roles["outline"],
+        "accent": roles["primary"],
+        "accentSoft": roles["primaryContainer"],
+        "accentCyan": roles["tertiary"],
+        "danger": roles["error"],
+    }
+
+
+DEFAULT_PALETTE = make_palette()
 
 
 def private_dir(path: Path) -> Path:

@@ -14,12 +14,12 @@ Rectangle {
     signal cancelled()          // Escape
     signal focusLost()
 
-    implicitHeight: 32
+    implicitHeight: 42
     implicitWidth: 160
-    radius: Theme.radiusSmall
-    color: Theme.bgSurface
-    border.width: 1
-    border.color: input.activeFocus ? Theme.alpha(Theme.accent, 0.6) : "transparent"
+    radius: height / 2
+    color: Theme.containerHighest
+    border.width: input.activeFocus ? 2 : 0
+    border.color: Theme.primary
 
     function focusInput() {
         input.forceActiveFocus();
@@ -27,12 +27,13 @@ Rectangle {
 
     TextInput {
         id: input
-        anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+        anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
         verticalAlignment: TextInput.AlignVCenter
-        color: Theme.textPrimary
-        selectionColor: Theme.alpha(Theme.accent, 0.4)
+        color: Theme.text
+        selectionColor: Theme.alpha(Theme.primary, 0.4)
         font.family: field.mono ? Theme.fontMono : Theme.fontSans
-        font.pixelSize: field.mono ? 12 : Theme.fontSize
+        font.pixelSize: field.mono ? 13 : Theme.fontSize
+        font.variableAxes: field.mono ? ({}) : Theme.axes(Theme.fontSize, 450, 0)
         echoMode: field.password ? TextInput.Password : TextInput.Normal
         selectByMouse: true
         clip: true
@@ -46,7 +47,7 @@ Rectangle {
             visible: !input.text && !input.activeFocus
             text: field.placeholder
             muted: true
-            font.pixelSize: input.font.pixelSize
+            size: input.font.pixelSize
         }
     }
 }
