@@ -45,6 +45,10 @@ Everything takes its colours from the wallpaper: one seed colour, from which bar
 | **`quickshell/`** | Per-monitor top bar, center Calendar + embedded Notifications, interactive Media Player popup, Audio, Bluetooth, Wi-Fi, Clipboard history, Wallpaper + dynamic palette sync, Workspace Snapshots, Background/Tray App manager, and docked AI Sidebar |
 | **`hyprlink/`** | Drop-in [`hyprlink/config.json`](hyprlink/config.json) connecting `hyprlink-desktop` to Quickshell (disables duplicate tray icon, enables wallpaper palette sync, calendar sync, inline notification replies, and shared AI sessions) |
 
+### Assistant
+
+The assistant is off until you switch it on: in the HyprLink desktop app under **Settings → What the phone may do → Assistant**, or with `hyprlink ai on`. While it is off, the chat icon is not in the bar and the sidebar does not open.
+
 ## Installation
 
 ```bash
