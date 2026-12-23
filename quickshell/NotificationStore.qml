@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Notifications
 
 // Native Freedesktop notification daemon & history store with inline reply support.
@@ -234,6 +235,16 @@ Singleton {
         }
     }
 
+    Process { id: replyProc }
+
+    // The text is not passed as an argument: every local user can read those in /proc/<pid>/cmdline.
+    function _sendPhoneReply(key: string, text: string) {
+        replyProc.command = Theme.bridge(["--phone-reply-stdin"]);
+        replyProc.environment = { HYPRLINK_PAYLOAD: JSON.stringify({ key: key, text: text }) };
+        replyProc.startDetached();
+        replyProc.environment = ({});
+    }
+
     function sendInlineReply(seq: int, text: string) {
         const trimmed = (text || "").trim();
         if (!trimmed) return;
@@ -241,7 +252,7 @@ Singleton {
         if (!item) return;
         root._removeToastOnly(seq);
         if (item.replyKey && item.replyKey !== "") {
-            Quickshell.execDetached(Theme.bridge(["--phone-reply", item.replyKey, trimmed]));
+            root._sendPhoneReply(item.replyKey, trimmed);
         } else if (item.hasNativeInline && item.notif) {
             try { item.notif.sendInlineReply(trimmed); } catch (e) {}
         }
