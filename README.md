@@ -57,6 +57,8 @@ cd ~/hyprlink-shell
 ./stow_all.sh quickshell hyprlink
 ```
 
+New versions are published as [releases](https://github.com/huhncares-cmd/hyprlink-shell/releases). `hyprlink-desktop` tells you about them if **Settings → Check for updates automatically** is on. To update, run `git pull` in the folder and `./stow_all.sh quickshell hyprlink` again.
+
 Then start Quickshell from your Hyprland config (`exec-once = quickshell` or `hl.exec_cmd("quickshell")`).
 
 ## Optional Hyprland keybinds & window rules
