@@ -25,7 +25,7 @@ Rectangle {
         color: sw.checked ? Theme.textOnPrimary : Theme.outline
         Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }
         Behavior on width { NumberAnimation { duration: 140 } }
-        Icon { anchors.centerIn: parent; visible: sw.checked; icon: "check"; size: 15; color: Theme.primary }
+        Icon { anchors.centerIn: parent; visible: sw.checked; icon: "check"; size: 16; color: Theme.primary }
     }
 
     MouseArea {

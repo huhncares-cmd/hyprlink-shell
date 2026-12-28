@@ -71,7 +71,7 @@ GroupRow {
         Icon {
             visible: item.icon !== "" && !(item.thumbnail !== "" && thumbImg.status === Image.Ready)
             icon: item.icon
-            size: 21
+            size: 22
             color: item.iconColor
         }
 

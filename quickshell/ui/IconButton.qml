@@ -6,7 +6,7 @@ Rectangle {
     id: btn
     property string icon: ""
     property int size: 36
-    property int iconSize: Math.round(size * 0.56)
+    property int iconSize: 2 * Math.round(size * 0.28)
     property bool active: false
     property bool tonal: false
     property bool danger: false

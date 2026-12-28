@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs
 
 // Android's thick slider for 0..1: icon in the filled part, value in the empty one.
@@ -65,7 +66,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         x: inside ? 14 : off.x + 10
         icon: level.icon
-        size: 21
+        size: 22
         color: inside ? level.ink : Theme.textDim
     }
     UiText {
@@ -94,6 +95,9 @@ Item {
             level.emitAt(m.x);
         }
         onReleased: if (onIcon) level.iconClicked()
-        onWheel: (w) => level.moved(Math.max(0, Math.min(1, level.value + (w.angleDelta.y > 0 ? level.wheelStep : -level.wheelStep))))
+        onWheel: (w) => {
+            if (level.QsWindow.window?.previews === true) w.accepted = false;     // scrolls the page around it
+            else level.moved(Math.max(0, Math.min(1, level.value + (w.angleDelta.y > 0 ? level.wheelStep : -level.wheelStep))));
+        }
     }
 }

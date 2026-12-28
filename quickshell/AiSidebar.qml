@@ -19,7 +19,7 @@ PanelWindow {
 
     visible: isShowing
     anchors { top: true; bottom: true; left: true }
-    margins { top: 4; bottom: 12; left: 12 }
+    margins { top: Settings.atBottom ? 12 : 4; bottom: Settings.atBottom ? 4 : 12; left: 12 }
     implicitWidth: 440
     exclusiveZone: isShowing ? implicitWidth + 6 : 0
     color: "transparent"
@@ -280,7 +280,7 @@ PanelWindow {
                                 onClicked: sidebar.panel = sidebar.panel === "models" ? "" : "models"
                             }
                         }
-                        Icon { icon: sidebar.panel === "models" ? "expand_less" : "expand_more"; size: 17; color: modelRow.ink }
+                        Icon { icon: sidebar.panel === "models" ? "expand_less" : "expand_more"; size: 18; color: modelRow.ink }
                     }
                 }
                 IconButton { icon: "settings"; size: 40; active: sidebar.panel === "settings"; onClicked: sidebar.panel = sidebar.panel === "settings" ? "" : "settings" }

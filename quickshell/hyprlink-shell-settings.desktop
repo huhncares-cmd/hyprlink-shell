@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Shell Settings
+Comment=Bar, menus, shortcuts and screens
+Comment[de]=Leiste, Menüs, Tastenkürzel und Bildschirme
+Icon=preferences-system
+Exec=qs ipc call shell openSettings bar
+Categories=Settings;
+Keywords=hyprlink;hyprland;quickshell;bar;shortcuts;displays;settings;einstellungen;leiste;
+NotShowIn=GNOME;KDE;XFCE;

@@ -65,8 +65,11 @@ for pkg in "${PACKAGES[@]}"; do
     stow --restow --no-folding --ignore="__pycache__" --dir="$DOTFILES_DIR" --target="$target" "$pkg"
 done
 
-# hyprlock and Ulauncher find the shell's fonts through fontconfig
+# hyprlock and Ulauncher find the shell's fonts through fontconfig, app launchers its settings
 if [[ " ${PACKAGES[*]} " == *" quickshell "* ]]; then
+    APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    mkdir -p "$APPS"
+    ln -sfn "$DOTFILES_DIR/quickshell/hyprlink-shell-settings.desktop" "$APPS/hyprlink-shell-settings.desktop"
     FONT_LINK="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/hyprlink-shell"
     if [[ -L "$FONT_LINK" || ! -e "$FONT_LINK" ]]; then
         mkdir -p "$(dirname "$FONT_LINK")"

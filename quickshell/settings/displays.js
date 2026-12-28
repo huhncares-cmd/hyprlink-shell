@@ -1,5 +1,5 @@
 .pragma library
-// Geometry of the desk in DisplaysPopup. A screen is { name, x, y, w, h } in Hyprland's coordinates.
+// Geometry of the desk in ScreenDesk. A screen is { name, x, y, w, h } in Hyprland's coordinates.
 
 function bounds(screens) {
     if (!screens.length) return { x: 0, y: 0, w: 1, h: 1 };

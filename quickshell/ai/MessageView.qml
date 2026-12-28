@@ -397,7 +397,7 @@ ColumnLayout {
             spacing: 4
             opacity: hover.hovered ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 120 } }
-            IconButton { Layout.leftMargin: 6; size: 22; iconSize: 15; icon: "content_copy"; onClicked: view.copyRequested(view.message.text || "") }
+            IconButton { Layout.leftMargin: 6; size: 22; iconSize: 14; icon: "content_copy"; onClicked: view.copyRequested(view.message.text || "") }
             UiText { text: view.message.timestamp || ""; small: true; muted: true }
         }
     }

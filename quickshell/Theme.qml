@@ -8,7 +8,7 @@ Singleton {
     id: root
 
     // ---- popups & sidebar -------------------------------------------------
-    property string activePopup: ""   // wifi, bluetooth, audio, power, wallpaper, calendar, clipboard, workspaces, displays
+    property string activePopup: ""   // wifi, bluetooth, audio, power, wallpaper, calendar, clipboard, workspaces, displays, more
     property var activeScreen: null
     property bool aiSidebarOpen: false
     property var aiSidebarScreen: null
@@ -16,11 +16,10 @@ Singleton {
     property int cachedBrightness: -1
     property var cachedWorkspaces: ({})
     property bool workspacesFocusSave: false
-
-    // Screens in use, mirrored ones included. Stays 0 without the Hyprland config that can arrange
-    // them (hypr/displays.lua), and with fewer than two there is nothing to arrange.
-    property int displayCount: 0
-    readonly property var displaysCommand: ["sh", "-c", "[ -e \"$HOME/.config/hypr/displays.lua\" ] && exec hyprctl monitors all -j"]
+    property bool settingsOpen: false
+    property bool settingsFocused: false
+    property var settingsScreen: null
+    property string settingsPage: "bar"
 
     // The assistant is switched on and off in HyprLink (settings, tray icon, command line).
     property bool aiEnabled: false
@@ -29,18 +28,39 @@ Singleton {
         if (typeof cachedPhoneStatus.ai_enabled === "boolean") aiEnabled = cachedPhoneStatus.ai_enabled;
     }
 
+    // Parts of the bar that make sense right now (settings.js knows them all)
+    function available(part: string): bool {
+        if (part === "assistant" && !aiEnabled) return false;
+        if (part === "displays" && (!Desk.ready || Desk.screens.length < 2)) return false;
+        return Settings.on(part);
+    }
+
     function togglePopup(name: string, screen: var) {
         if (activePopup === name && activeScreen === screen) {
             activePopup = "";
         } else {
-            activeScreen = screen;
-            activePopup = name;
+            openPopup(name, screen);
         }
     }
 
     function openPopup(name: string, screen: var) {
+        if (!Settings.mayOpen(name)) return;
         activeScreen = screen;
         activePopup = name;
+    }
+
+    // The settings are a normal window. If it is somewhere behind or on another desktop, it comes here.
+    function openSettings(page: string, screen: var) {
+        closePopup();
+        settingsScreen = screen;
+        if (page !== "") settingsPage = page;
+        if (settingsOpen && !settingsFocused) settingsOpen = false;
+        Qt.callLater(() => settingsOpen = true);
+    }
+
+    function toggleSettings(screen: var) {
+        if (settingsOpen && settingsFocused) settingsOpen = false;
+        else openSettings("", screen);
     }
 
     function closePopup() {
@@ -48,7 +68,7 @@ Singleton {
     }
 
     function toggleAiSidebar(screen: var) {
-        if (!aiEnabled) return;
+        if (!available("assistant")) return;
         if (aiSidebarOpen && (screen === null || aiSidebarScreen === screen)) {
             aiSidebarOpen = false;
             return;

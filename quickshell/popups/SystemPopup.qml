@@ -8,9 +8,10 @@ import qs
 import qs.ui
 
 // Battery, brightness, power profile, session actions and the paired phone (HyprLink bridge).
-ColumnLayout {
+GridLayout {
     id: root
-    spacing: 10
+    columns: 1
+    rowSpacing: 10
     property bool showAdbPair: false
     property var adbServices: []
     readonly property bool wantsKeyboard: root.showAdbPair
@@ -139,321 +140,350 @@ ColumnLayout {
         }
     }
 
-    // ---- battery, power profile, brightness ------------------------------------
-    RowLayout {
-        id: batteryRow
-        readonly property var b: root.battery
-        readonly property int percent: b && b.isPresent ? Math.round(b.percentage * 100) : -1
-        readonly property bool charging: b && (b.state === UPowerDeviceState.Charging || b.state === UPowerDeviceState.FullyCharged)
-        Layout.fillWidth: true
-        Layout.leftMargin: 8
-        Layout.rightMargin: 8
-        spacing: 12
+    // ---- battery and power profile ---------------------------------------------
+    MenuSection {
+        menu: "power"
+        name: "battery"
 
-        UiText {
-            text: batteryRow.percent >= 0 ? batteryRow.percent + "%" : "AC power"
-            title: true
-            size: 28
-            color: batteryRow.percent >= 0 && batteryRow.percent <= 20 && !batteryRow.charging ? Theme.error : Theme.text
-        }
-        UiText {
+        RowLayout {
+            id: batteryRow
+            readonly property var b: root.battery
+            readonly property int percent: b && b.isPresent ? Math.round(b.percentage * 100) : -1
+            readonly property bool charging: b && (b.state === UPowerDeviceState.Charging || b.state === UPowerDeviceState.FullyCharged)
             Layout.fillWidth: true
-            muted: true
-            text: {
-                const b = batteryRow.b;
-                if (!b || !b.isPresent) return "";
-                if (b.state === UPowerDeviceState.Charging) {
-                    const full = root.timeLabel(b.timeToFull);
-                    return full ? "Full in " + full : "Charging";
-                }
-                if (b.state === UPowerDeviceState.FullyCharged) return "Fully charged";
-                const t = root.timeLabel(b.timeToEmpty);
-                return t ? t + " left" : "On battery";
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            spacing: 12
+
+            UiText {
+                text: batteryRow.percent >= 0 ? batteryRow.percent + "%" : "AC power"
+                title: true
+                size: 28
+                color: batteryRow.percent >= 0 && batteryRow.percent <= 20 && !batteryRow.charging ? Theme.error : Theme.text
             }
+            UiText {
+                Layout.fillWidth: true
+                muted: true
+                text: {
+                    const b = batteryRow.b;
+                    if (!b || !b.isPresent) return "";
+                    if (b.state === UPowerDeviceState.Charging) {
+                        const full = root.timeLabel(b.timeToFull);
+                        return full ? "Full in " + full : "Charging";
+                    }
+                    if (b.state === UPowerDeviceState.FullyCharged) return "Fully charged";
+                    const t = root.timeLabel(b.timeToEmpty);
+                    return t ? t + " left" : "On battery";
+                }
+            }
+            Icon { icon: batteryRow.charging || batteryRow.percent < 0 ? "power" : Theme.batteryIcon(batteryRow.percent, false); size: 24 }
         }
-        Icon { icon: batteryRow.charging || batteryRow.percent < 0 ? "power" : Theme.batteryIcon(batteryRow.percent, false); size: 24 }
+
+        Segmented {
+            options: [
+                { label: "Saver", value: PowerProfile.PowerSaver },
+                { label: "Balanced", value: PowerProfile.Balanced },
+                { label: "Performance", value: PowerProfile.Performance }
+            ]
+            current: PowerProfiles.profile
+            onPicked: (v) => PowerProfiles.profile = v
+        }
     }
 
-    Segmented {
-        options: [
-            { label: "Saver", value: PowerProfile.PowerSaver },
-            { label: "Balanced", value: PowerProfile.Balanced },
-            { label: "Performance", value: PowerProfile.Performance }
-        ]
-        current: PowerProfiles.profile
-        onPicked: (v) => PowerProfiles.profile = v
-    }
+    // ---- brightness ------------------------------------------------------------------
+    MenuSection {
+        menu: "power"
+        name: "brightness"
 
-    Level {
-        Layout.fillWidth: true
-        visible: root.brightness >= 0
-        icon: "light_mode"
-        label: root.brightness + "%"
-        value: root.brightness / 100
-        onMoved: (v) => {
-            root.brightness = Math.max(1, Math.round(v * 100));
-            brightnessDebounce.pending = root.brightness;
-            brightnessDebounce.restart();
+        Level {
+            Layout.fillWidth: true
+            visible: root.brightness >= 0
+            icon: "light_mode"
+            label: root.brightness + "%"
+            value: root.brightness / 100
+            onMoved: (v) => {
+                root.brightness = Math.max(1, Math.round(v * 100));
+                brightnessDebounce.pending = root.brightness;
+                brightnessDebounce.restart();
+            }
         }
     }
 
     // ---- session --------------------------------------------------------------
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 4
-        Repeater {
-            model: [
-                { label: "Lock", icon: "lock", cmd: ["hyprlock"] },
-                { label: "Log out", icon: "logout", cmd: ["wlogout", "--protocol", "layer-shell"] },
-                { label: "Reboot", icon: "restart_alt", cmd: ["systemctl", "reboot"], danger: true },
-                { label: "Power off", icon: "power_settings_new", cmd: ["systemctl", "poweroff"], danger: true }
-            ]
-            delegate: ActionTile {
-                required property var modelData
-                label: modelData.label
-                icon: modelData.icon
-                danger: modelData.danger === true
-                onClicked: {
-                    Theme.closePopup();
-                    Quickshell.execDetached(modelData.cmd);
+    MenuSection {
+        menu: "power"
+        name: "session"
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            Repeater {
+                model: [
+                    { id: "lock", label: "Lock", icon: "lock", cmd: ["hyprlock"] },
+                    { id: "logout", label: "Log out", icon: "logout", cmd: ["wlogout", "--protocol", "layer-shell"] },
+                    { id: "sleep", label: "Sleep", icon: "bedtime", cmd: ["systemctl", "suspend"] },
+                    { id: "reboot", label: "Reboot", icon: "restart_alt", cmd: ["systemctl", "reboot"], danger: true },
+                    { id: "poweroff", label: "Power off", icon: "power_settings_new", cmd: ["systemctl", "poweroff"], danger: true }
+                ]
+                delegate: ActionTile {
+                    required property var modelData
+                    label: modelData.label
+                    icon: modelData.icon
+                    danger: modelData.danger === true
+                    menu: "power"
+                    part: modelData.id
+                    onClicked: {
+                        Theme.closePopup();
+                        Quickshell.execDetached(modelData.cmd);
+                    }
                 }
             }
         }
     }
 
     // ---- phone ------------------------------------------------------------------
-    Heading {
-        title: root.phone.name || "Phone"
-        UiText {
-            visible: text !== ""
-            text: {
-                if (root.phone.bridge === undefined) return "Loading…";
-                if (!root.link.running) return "";
-                if (root.devices.length === 0) return root.phone.adb_connected === true ? "ADB only" : "";
-                if (!root.phone.connected) return "Not connected";
-                return (root.phone.battery ?? -1) >= 0 ? root.phone.battery + "%" + (root.phone.charging ? ", charging" : "") : "Connected";
+    MenuSection {
+        menu: "power"
+        name: "phone"
+
+        Heading {
+            title: root.phone.name || "Phone"
+            UiText {
+                visible: text !== ""
+                text: {
+                    if (root.phone.bridge === undefined) return "Loading…";
+                    if (!root.link.running) return "";
+                    if (root.devices.length === 0) return root.phone.adb_connected === true ? "ADB only" : "";
+                    if (!root.phone.connected) return "Not connected";
+                    return (root.phone.battery ?? -1) >= 0 ? root.phone.battery + "%" + (root.phone.charging ? ", charging" : "") : "Connected";
+                }
+                strong: !!root.phone.connected
+                muted: !root.phone.connected
             }
-            strong: !!root.phone.connected
-            muted: !root.phone.connected
+            IconButton {
+                icon: "settings"
+                size: 32
+                onClicked: {
+                    Theme.closePopup();
+                    Quickshell.execDetached(Theme.bridge(["gui"]));
+                }
+            }
         }
-        IconButton {
-            icon: "settings"
-            size: 32
+
+        // ---- pairing requests: approve only if the code matches the app ----
+        Repeater {
+            model: root.pairRequests
+            delegate: GroupBox {
+                id: req
+                required property var modelData
+                first: true
+                last: true
+                base: Theme.primaryContainer
+                spacing: 6
+                UiText { Layout.fillWidth: true; text: req.modelData.name + " wants to pair"; strong: true; color: Theme.textOnPrimaryContainer }
+                UiText {
+                    text: req.modelData.code
+                    title: true
+                    size: 34
+                    font.letterSpacing: 3
+                    color: Theme.textOnPrimaryContainer
+                }
+                UiText {
+                    Layout.fillWidth: true
+                    text: "Approve only if the app shows the same code."
+                    color: Theme.textOnPrimaryContainer
+                    wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    spacing: 6
+                    Button { Layout.fillWidth: true; text: "Deny"; base: Theme.surface; ink: Theme.text; onClicked: pairCmd.exec(Theme.bridge(["--pair-deny", req.modelData.id])) }
+                    Button { Layout.fillWidth: true; text: "Approve"; primary: true; onClicked: pairCmd.exec(Theme.bridge(["--pair-approve", req.modelData.id])) }
+                }
+            }
+        }
+
+        RowLayout {
+            visible: QsWindow.window?.previews === true || root.devices.length > 0 || root.phone.adb_connected === true
+            Layout.fillWidth: true
+            spacing: 4
+            ActionTile { menu: "power"; part: "phone_file"; available: root.devices.length > 0; label: "Send file"; icon: "upload_file"; onClicked: pairCmd.exec(Theme.bridge(["--phone-share-file"])) }
+            ActionTile { menu: "power"; part: "phone_clipboard"; available: root.devices.length > 0; label: "Clipboard"; icon: "content_paste_go"; onClicked: pairCmd.exec(Theme.bridge(["--phone-send-clipboard"])) }
+            ActionTile { menu: "power"; part: "phone_screen"; label: "Screen"; icon: "mobile_screen_share"; onClicked: pairCmd.exec(Theme.bridge(["--phone-scrcpy"])) }
+            ActionTile { menu: "power"; part: "phone_ring"; available: root.devices.length > 0; label: "Ring"; icon: "notifications_active"; onClicked: pairCmd.exec(Theme.bridge(["--phone-ping"])) }
+        }
+        Button {
+            Layout.fillWidth: true
+            visible: root.phone.bridge !== undefined && root.devices.length === 0 && root.pairRequests.length === 0
+            implicitHeight: 46
+            text: "Pair a phone"
+            icon: "qr_code"
+            primary: true
             onClicked: {
                 Theme.closePopup();
                 Quickshell.execDetached(Theme.bridge(["gui"]));
             }
         }
-    }
 
-    // ---- pairing requests: approve only if the code matches the app ----
-    Repeater {
-        model: root.pairRequests
-        delegate: GroupBox {
-            id: req
-            required property var modelData
-            first: true
-            last: true
-            base: Theme.primaryContainer
-            spacing: 6
-            UiText { Layout.fillWidth: true; text: req.modelData.name + " wants to pair"; strong: true; color: Theme.textOnPrimaryContainer }
-            UiText {
-                text: req.modelData.code
-                title: true
-                size: 34
-                font.letterSpacing: 3
-                color: Theme.textOnPrimaryContainer
-            }
-            UiText {
-                Layout.fillWidth: true
-                text: "Approve only if the app shows the same code."
-                color: Theme.textOnPrimaryContainer
-                wrapMode: Text.WordWrap
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 4
-                spacing: 6
-                Button { Layout.fillWidth: true; text: "Deny"; base: Theme.surface; ink: Theme.text; onClicked: pairCmd.exec(Theme.bridge(["--pair-deny", req.modelData.id])) }
-                Button { Layout.fillWidth: true; text: "Approve"; primary: true; onClicked: pairCmd.exec(Theme.bridge(["--pair-approve", req.modelData.id])) }
-            }
-        }
-    }
-
-    RowLayout {
-        visible: root.devices.length > 0 || root.phone.adb_connected === true
-        Layout.fillWidth: true
-        spacing: 4
-        ActionTile { visible: root.devices.length > 0; label: "Send file"; icon: "upload_file"; onClicked: pairCmd.exec(Theme.bridge(["--phone-share-file"])) }
-        ActionTile { visible: root.devices.length > 0; label: "Clipboard"; icon: "content_paste_go"; onClicked: pairCmd.exec(Theme.bridge(["--phone-send-clipboard"])) }
-        ActionTile { label: "Screen"; icon: "mobile_screen_share"; onClicked: pairCmd.exec(Theme.bridge(["--phone-scrcpy"])) }
-        ActionTile { visible: root.devices.length > 0; label: "Ring"; icon: "notifications_active"; onClicked: pairCmd.exec(Theme.bridge(["--phone-ping"])) }
-    }
-    Button {
-        Layout.fillWidth: true
-        visible: root.phone.bridge !== undefined && root.devices.length === 0 && root.pairRequests.length === 0
-        implicitHeight: 46
-        text: "Pair a phone"
-        icon: "qr_code"
-        primary: true
-        onClicked: {
-            Theme.closePopup();
-            Quickshell.execDetached(Theme.bridge(["gui"]));
-        }
-    }
-
-    Group {
-        ListItem {
-            title: "Phone connection"
-            subtitle: root.linkExposed ? "Reachable from every network" : root.phone.bridge !== undefined && !root.link.running ? "Off" : ""
-            interactive: false
-            Toggle {
-                checked: !!root.link.running
-                onToggled: phoneCmd.exec(["sh", "-c", "HL=\"$(command -v hyprlink || echo \"$HOME/.local/bin/hyprlink\")\"; \"$HL\" --toggle >/dev/null; \"$HL\" --phone-status"])
-            }
-        }
-        ListItem {
-            visible: root.phone.uinput_ready === false
-            title: "Mouse and keyboard are blocked"
-            subtitle: "HyprLink may not use /dev/uinput yet"
-            interactive: false
-            base: Theme.tertiaryContainer
-            Button { text: "Allow"; primary: true; onClicked: pairCmd.exec(Theme.bridge(["--setup-uinput"])) }
-        }
-        Repeater {
-            model: root.devices
-            delegate: ListItem {
-                id: dev
-                required property var modelData
+        Group {
+            ListItem {
+                title: "Phone connection"
+                subtitle: root.linkExposed ? "Reachable from every network" : root.phone.bridge !== undefined && !root.link.running ? "Off" : ""
                 interactive: false
-                title: modelData.name
-                subtitle: "Paired, used " + root.ago(modelData.last_used)
-                IconButton {
-                    icon: "delete_outline"
-                    danger: true
-                    onClicked: pairCmd.exec(["sh", "-c", "HL=\"$(command -v hyprlink || echo \"$HOME/.local/bin/hyprlink\")\"; \"$HL\" --vault-revoke \"$1\" >/dev/null; \"$HL\" --phone-status", "_", dev.modelData.device_id])
+                Toggle {
+                    checked: !!root.link.running
+                    onToggled: phoneCmd.exec(["sh", "-c", "HL=\"$(command -v hyprlink || echo \"$HOME/.local/bin/hyprlink\")\"; \"$HL\" --toggle >/dev/null; \"$HL\" --phone-status"])
                 }
             }
-        }
-        ListItem {
-            visible: !!root.link.running
-            title: (root.link.base_url ?? "").replace(/^https?:\/\//, "")
-            subtitle: "Certificate " + (root.link.cert_sha256 ?? "").substring(0, 23)
-            interactive: false
-        }
-    }
-
-    // ---- inline Wireless ADB pairing (opened if ADB isn't connected) ----
-    Group {
-        visible: root.showAdbPair
-        GroupBox {
-            spacing: 8
-            RowLayout {
-                Layout.fillWidth: true
-                UiText { Layout.fillWidth: true; text: "Pair wireless debugging"; title: true; size: 15 }
-                IconButton { icon: adbDiscoverCmd.running ? "hourglass_empty" : "refresh"; size: 32; onClicked: adbDiscoverCmd.exec(Theme.bridge(["--adb-pair-services"])) }
-                IconButton { icon: "close"; size: 32; onClicked: root.showAdbPair = false }
+            ListItem {
+                visible: root.phone.uinput_ready === false
+                title: "Mouse and keyboard are blocked"
+                subtitle: "HyprLink may not use /dev/uinput yet"
+                interactive: false
+                base: Theme.tertiaryContainer
+                Button { text: "Allow"; primary: true; onClicked: pairCmd.exec(Theme.bridge(["--setup-uinput"])) }
             }
-            UiText {
-                Layout.fillWidth: true
-                text: "On the phone: Developer options, Wireless debugging, Pair with code. Or connect it once by USB."
-                muted: true
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-            }
-            Flow {
-                Layout.fillWidth: true
-                spacing: 6
-                visible: root.adbServices.length > 0
-                Repeater {
-                    model: root.adbServices
-                    delegate: OptionChip {
-                        required property var modelData
-                        label: modelData.address || ""
-                        on: adbAddrField.text.trim() === (modelData.address || "")
-                        onToggled: adbAddrField.text = modelData.address || ""
+            Repeater {
+                model: root.devices
+                delegate: ListItem {
+                    id: dev
+                    required property var modelData
+                    interactive: false
+                    title: modelData.name
+                    subtitle: "Paired, used " + root.ago(modelData.last_used)
+                    IconButton {
+                        icon: "delete_outline"
+                        danger: true
+                        onClicked: pairCmd.exec(["sh", "-c", "HL=\"$(command -v hyprlink || echo \"$HOME/.local/bin/hyprlink\")\"; \"$HL\" --vault-revoke \"$1\" >/dev/null; \"$HL\" --phone-status", "_", dev.modelData.device_id])
                     }
                 }
             }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 6
-                TextField { id: adbAddrField; Layout.fillWidth: true; placeholder: "IP:Port"; mono: true }
-                TextField { id: adbCodeField; Layout.preferredWidth: 104; placeholder: "Code"; mono: true }
-            }
-            Button {
-                Layout.fillWidth: true
-                text: "Pair"
-                primary: true
-                enabled: adbAddrField.text.trim().length > 0 && adbCodeField.text.trim().length >= 6
-                onClicked: pairCmd.exec(Theme.bridge(["--adb-pair", adbAddrField.text.trim(), adbCodeField.text.trim()]))
+            ListItem {
+                visible: !!root.link.running
+                title: (root.link.base_url ?? "").replace(/^https?:\/\//, "")
+                subtitle: "Certificate " + (root.link.cert_sha256 ?? "").substring(0, 23)
+                interactive: false
             }
         }
-    }
 
-    UiText {
-        Layout.fillWidth: true
-        Layout.leftMargin: 8
-        Layout.rightMargin: 8
-        visible: text !== ""
-        text: root.phone.action_message ?? ""
-        color: root.phone.adb_missing || root.phone.ok === false ? Theme.error : Theme.textDim
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
+        // ---- inline Wireless ADB pairing (opened if ADB isn't connected) ----
+        Group {
+            visible: root.showAdbPair
+            GroupBox {
+                spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    UiText { Layout.fillWidth: true; text: "Pair wireless debugging"; title: true; size: 15 }
+                    IconButton { icon: adbDiscoverCmd.running ? "hourglass_empty" : "refresh"; size: 32; onClicked: adbDiscoverCmd.exec(Theme.bridge(["--adb-pair-services"])) }
+                    IconButton { icon: "close"; size: 32; onClicked: root.showAdbPair = false }
+                }
+                UiText {
+                    Layout.fillWidth: true
+                    text: "On the phone: Developer options, Wireless debugging, Pair with code. Or connect it once by USB."
+                    muted: true
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: root.adbServices.length > 0
+                    Repeater {
+                        model: root.adbServices
+                        delegate: OptionChip {
+                            required property var modelData
+                            label: modelData.address || ""
+                            on: adbAddrField.text.trim() === (modelData.address || "")
+                            onToggled: adbAddrField.text = modelData.address || ""
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    TextField { id: adbAddrField; Layout.fillWidth: true; placeholder: "IP:Port"; mono: true }
+                    TextField { id: adbCodeField; Layout.preferredWidth: 104; placeholder: "Code"; mono: true }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: "Pair"
+                    primary: true
+                    enabled: adbAddrField.text.trim().length > 0 && adbCodeField.text.trim().length >= 6
+                    onClicked: pairCmd.exec(Theme.bridge(["--adb-pair", adbAddrField.text.trim(), adbCodeField.text.trim()]))
+                }
+            }
+        }
+
+        UiText {
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            visible: text !== ""
+            text: root.phone.action_message ?? ""
+            color: root.phone.adb_missing || root.phone.ok === false ? Theme.error : Theme.textDim
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+        }
     }
 
     // ---- background and tray apps ----------------------------------------------
-    Heading {
-        title: root.bgApps.length > 0 ? "Running in the background" : "Nothing runs in the background"
-        IconButton {
-            icon: "refresh"
-            size: 32
-            onClicked: {
-                root.bgMessage = "";
-                bgCmd.exec(["python3", Theme.script("background-apps.py"), "list"]);
-            }
-        }
-    }
-    Group {
-        visible: root.bgApps.length > 0
-        Repeater {
-            model: root.bgApps
-            delegate: ListItem {
-                id: bgItem
-                required property var modelData
-                readonly property bool stubborn: root.stubbornPid === modelData.pid
-                interactive: false
-                title: modelData.name
-                UiText { visible: bgItem.modelData.rss_mb > 0; text: Math.round(bgItem.modelData.rss_mb) + " MB"; muted: true }
-                Button {
-                    visible: bgItem.stubborn
-                    text: "Force quit"
-                    danger: true
-                    implicitHeight: 32
-                    onClicked: {
-                        root.stubbornPid = -1;
-                        bgCmd.exec(["python3", Theme.script("background-apps.py"), "kill", String(bgItem.modelData.pid)]);
-                    }
-                }
-                IconButton {
-                    visible: !bgItem.stubborn
-                    icon: "close"
-                    danger: true
-                    onClicked: {
-                        root.stubbornPid = bgItem.modelData.pid;
-                        bgCmd.exec(["python3", Theme.script("background-apps.py"), "stop", String(bgItem.modelData.pid)]);
-                    }
+    MenuSection {
+        menu: "power"
+        name: "background"
+
+        Heading {
+            title: root.bgApps.length > 0 ? "Running in the background" : "Nothing runs in the background"
+            IconButton {
+                icon: "refresh"
+                size: 32
+                onClicked: {
+                    root.bgMessage = "";
+                    bgCmd.exec(["python3", Theme.script("background-apps.py"), "list"]);
                 }
             }
         }
-    }
-    UiText {
-        Layout.fillWidth: true
-        Layout.leftMargin: 8
-        visible: root.bgMessage !== ""
-        text: root.bgMessage
-        muted: true
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
+        Group {
+            visible: root.bgApps.length > 0
+            Repeater {
+                model: root.bgApps
+                delegate: ListItem {
+                    id: bgItem
+                    required property var modelData
+                    readonly property bool stubborn: root.stubbornPid === modelData.pid
+                    interactive: false
+                    title: modelData.name
+                    UiText { visible: bgItem.modelData.rss_mb > 0; text: Math.round(bgItem.modelData.rss_mb) + " MB"; muted: true }
+                    Button {
+                        visible: bgItem.stubborn
+                        text: "Force quit"
+                        danger: true
+                        implicitHeight: 32
+                        onClicked: {
+                            root.stubbornPid = -1;
+                            bgCmd.exec(["python3", Theme.script("background-apps.py"), "kill", String(bgItem.modelData.pid)]);
+                        }
+                    }
+                    IconButton {
+                        visible: !bgItem.stubborn
+                        icon: "close"
+                        danger: true
+                        onClicked: {
+                            root.stubbornPid = bgItem.modelData.pid;
+                            bgCmd.exec(["python3", Theme.script("background-apps.py"), "stop", String(bgItem.modelData.pid)]);
+                        }
+                    }
+                }
+            }
+        }
+        UiText {
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            visible: root.bgMessage !== ""
+            text: root.bgMessage
+            muted: true
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+        }
     }
 }

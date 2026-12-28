@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Services.Notifications
 import qs
 import qs.ui
@@ -12,7 +13,7 @@ ColumnLayout {
     property int maxListHeight: 380
     readonly property bool wantsKeyboard: false
 
-    Component.onCompleted: NotificationStore.markRead()
+    Component.onCompleted: if (QsWindow.window?.previews !== true) NotificationStore.markRead()
 
     Heading {
         title: NotificationStore.dnd ? "Notifications are muted" : NotificationStore.history.length > 0 ? "Notifications" : "No notifications"

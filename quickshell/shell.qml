@@ -5,6 +5,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import qs
 import qs.ui
+import qs.settings
 
 Scope {
     id: root
@@ -12,18 +13,6 @@ Scope {
     JsonCommand {
         id: warmPhone
         onResult: (data) => Theme.cachedPhoneStatus = data
-    }
-
-    JsonCommand {
-        id: screenQuery
-        onResult: (data) => Theme.displayCount = Theme.list(data).filter(m => !m.disabled && m.name !== "FALLBACK").length
-    }
-    Timer { id: countScreens; interval: 500; running: true; onTriggered: screenQuery.exec(Theme.displaysCommand) }
-    Connections {
-        target: Hyprland
-        function onRawEvent(event) {
-            if (event.name.startsWith("monitor") || event.name === "configreloaded") countScreens.restart();
-        }
     }
 
     Component.onCompleted: {
@@ -44,6 +33,8 @@ Scope {
         function togglePopup(name: string): void { Theme.togglePopup(name, root.focusedScreen()); }
         function openPopup(name: string): void { Theme.openPopup(name, root.focusedScreen()); }
         function toggleWallpaper(): void { Theme.togglePopup("wallpaper", root.focusedScreen()); }
+        function openSettings(page: string): void { Theme.openSettings(page, root.focusedScreen()); }
+        function toggleSettings(): void { Theme.toggleSettings(root.focusedScreen()); }
         function toggleCalendar(): void { Theme.togglePopup("calendar", root.focusedScreen()); }
         function toggleWorkspaces(): void {
             Theme.workspacesFocusSave = false;
@@ -57,6 +48,7 @@ Scope {
         function toggleNotifications(): void { Theme.togglePopup("calendar", root.focusedScreen()); }
         function toggleMedia(): void { Theme.togglePopup("media", root.focusedScreen()); }
         function dismissNotifications(): void { NotificationStore.clearAllToasts(); }
+        function closePopup(): void { Theme.closePopup(); }
         function closePopups(): void {
             Theme.closePopup();
             Theme.closeAiSidebar();
@@ -66,6 +58,11 @@ Scope {
             Quickshell.clipboardText = text;
             return "ok";
         }
+    }
+
+    LazyLoader {
+        active: Theme.settingsOpen
+        SettingsWindow {}
     }
 
     Variants {

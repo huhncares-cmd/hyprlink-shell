@@ -5,9 +5,10 @@ import Quickshell.Services.Pipewire
 import qs
 import qs.ui
 
-ColumnLayout {
+GridLayout {
     id: root
-    spacing: 10
+    columns: 1
+    rowSpacing: 10
     readonly property bool wantsKeyboard: false
 
     PwObjectTracker { objects: Pipewire.nodes.values }
@@ -53,11 +54,18 @@ ColumnLayout {
         }
     }
 
-    Title { title: "Sound" }
-    Volume { node: Pipewire.defaultAudioSink; openIcon: "volume_up"; mutedIcon: "volume_off" }
-    Devices { sinks: true }
-
-    Heading { title: "Microphone" }
-    Volume { node: Pipewire.defaultAudioSource; openIcon: "mic"; mutedIcon: "mic_off" }
-    Devices { sinks: false }
+    Title { Layout.row: 0; title: "Sound" }
+    MenuSection {
+        menu: "audio"
+        name: "speakers"
+        Volume { node: Pipewire.defaultAudioSink; openIcon: "volume_up"; mutedIcon: "volume_off" }
+        Devices { sinks: true }
+    }
+    MenuSection {
+        menu: "audio"
+        name: "microphone"
+        Heading { title: "Microphone" }
+        Volume { node: Pipewire.defaultAudioSource; openIcon: "mic"; mutedIcon: "mic_off" }
+        Devices { sinks: false }
+    }
 }

@@ -106,7 +106,7 @@ PanelWindow {
 
                         Icon {
                             icon: card.isCritical ? "error" : card.isHyprLink ? "smartphone" : "notifications"
-                            size: 17
+                            size: 18
                             color: card.isCritical ? card.ink : Theme.primary
                         }
                         UiText {

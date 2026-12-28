@@ -14,13 +14,19 @@ PanelWindow {
 
     readonly property string mode: Theme.activePopup
     readonly property bool isShowing: mode !== "" && (Theme.activeScreen === targetScreen || Theme.activeScreen === null)
+    // Kept until the popup closes: taking the keyboard back would end the focus grab and close it.
+    property bool keyboard: false
+    readonly property bool wantsKeyboard: loader.item !== null && loader.item.wantsKeyboard === true
+    onWantsKeyboardChanged: if (wantsKeyboard) keyboard = true
+    onIsShowingChanged: if (!isShowing) keyboard = false
     readonly property real screenWidth: targetScreen ? targetScreen.width : 1920
     readonly property real screenHeight: targetScreen ? targetScreen.height : 1080
 
     visible: isShowing
-    anchors { top: true; right: true }
+    anchors { top: !Settings.atBottom; bottom: Settings.atBottom; right: true }
     margins {
         top: 4
+        bottom: 4
         right: (mode === "calendar" || mode === "media") ? Math.max(12, Math.floor((screenWidth - implicitWidth) / 2)) : 12
     }
     implicitWidth: ({ wallpaper: 520, calendar: 440, workspaces: 440, displays: 440 })[mode] ?? 388
@@ -31,7 +37,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "quickshell-popup"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: loader.item && loader.item.wantsKeyboard ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: keyboard ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     HyprlandFocusGrab {
         active: win.isShowing
@@ -71,6 +77,7 @@ PanelWindow {
                     clipboard: clipboardPopup,
                     workspaces: workspacePopup,
                     displays: displaysPopup,
+                    more: morePopup,
                     notifications: calendarPopup,
                 })[win.mode] ?? null
             }
@@ -87,4 +94,5 @@ PanelWindow {
     Component { id: clipboardPopup; ClipboardPopup {} }
     Component { id: workspacePopup; WorkspacePopup {} }
     Component { id: displaysPopup; DisplaysPopup {} }
+    Component { id: morePopup; MorePopup {} }
 }

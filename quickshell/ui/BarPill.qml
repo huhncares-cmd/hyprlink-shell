@@ -30,7 +30,7 @@ Rectangle {
         Icon {
             visible: pill.icon !== ""
             icon: pill.icon
-            size: 19
+            size: 20
             color: pill.active ? pill.ink : pill.iconColor
         }
         UiText { visible: text !== ""; text: pill.detail; color: pill.active ? pill.ink : Theme.textDim }

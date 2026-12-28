@@ -59,7 +59,7 @@ RowLayout {
                 Icon {
                     visible: icon !== ""
                     icon: seg.checks && part.on ? "check" : (part.modelData.icon || "")
-                    size: 17
+                    size: 18
                     color: part.ink
                 }
                 UiText {

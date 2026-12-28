@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import qs
 
 // Round action with its name underneath, like in Android's share sheet.
@@ -8,12 +9,19 @@ ColumnLayout {
     property string icon: ""
     property string label: ""
     property bool danger: false
+    // Name in the settings ("power", "lock") if it can be left out of its menu
+    property string menu: ""
+    property string part: ""
+    property bool available: true
+    readonly property bool chosen: part === "" || Settings.shows(menu, part)
+    readonly property bool editing: part !== "" && QsWindow.window?.previews === true
     signal clicked()
 
     Layout.fillWidth: true
     Layout.preferredWidth: 1
     spacing: 5
-    opacity: enabled ? 1 : 0.4
+    visible: editing || (available && chosen)
+    opacity: enabled && chosen ? 1 : 0.35
 
     Rectangle {
         Layout.alignment: Qt.AlignHCenter
@@ -27,7 +35,7 @@ ColumnLayout {
         Icon {
             anchors.centerIn: parent
             icon: tile.icon
-            size: 23
+            size: 24
             color: tile.danger && ma.containsMouse ? Theme.textOnErrorContainer : Theme.textOnSecondaryContainer
         }
         MouseArea {

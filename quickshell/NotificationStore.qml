@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Notifications
+import qs
 
 // Native Freedesktop notification daemon & history store with inline reply support.
 Singleton {
@@ -16,20 +17,24 @@ Singleton {
 
     property var _recentSigs: ({})
 
-    NotificationServer {
-        id: server
-        keepOnReload: true
-        actionsSupported: true
-        bodySupported: true
-        bodyMarkupSupported: false
-        imageSupported: true
-        persistenceSupported: true
-        inlineReplySupported: true
-        extraHints: ["x-hyprlink-key", "x-hyprlink-reply-key", "x-hyprlink-reply-app"]
+    // Off in the settings: another notification service can take over.
+    LazyLoader {
+        active: Settings.on("notifications")
+        NotificationServer {
+            id: server
+            keepOnReload: true
+            actionsSupported: true
+            bodySupported: true
+            bodyMarkupSupported: false
+            imageSupported: true
+            persistenceSupported: true
+            inlineReplySupported: true
+            extraHints: ["x-hyprlink-key", "x-hyprlink-reply-key", "x-hyprlink-reply-app"]
 
-        onNotification: (notif) => {
-            notif.tracked = true;
-            root.handleIncoming(notif);
+            onNotification: (notif) => {
+                notif.tracked = true;
+                root.handleIncoming(notif);
+            }
         }
     }
 
