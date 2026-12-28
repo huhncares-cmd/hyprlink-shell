@@ -14,6 +14,18 @@ Scope {
         onResult: (data) => Theme.cachedPhoneStatus = data
     }
 
+    JsonCommand {
+        id: screenQuery
+        onResult: (data) => Theme.displayCount = Theme.list(data).filter(m => !m.disabled && m.name !== "FALLBACK").length
+    }
+    Timer { id: countScreens; interval: 500; running: true; onTriggered: screenQuery.exec(Theme.displaysCommand) }
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (event.name.startsWith("monitor") || event.name === "configreloaded") countScreens.restart();
+        }
+    }
+
     Component.onCompleted: {
         Quickshell.execDetached(Theme.bridge(["--daemon"]));
         // Re-applies the palette (Hyprland borders reset to the static config on restart)

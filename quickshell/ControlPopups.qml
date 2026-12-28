@@ -23,7 +23,7 @@ PanelWindow {
         top: 4
         right: (mode === "calendar" || mode === "media") ? Math.max(12, Math.floor((screenWidth - implicitWidth) / 2)) : 12
     }
-    implicitWidth: ({ wallpaper: 520, calendar: 440, workspaces: 440 })[mode] ?? 388
+    implicitWidth: ({ wallpaper: 520, calendar: 440, workspaces: 440, displays: 440 })[mode] ?? 388
     implicitHeight: card.height + 8
     exclusiveZone: 0
     color: "transparent"
@@ -70,6 +70,7 @@ PanelWindow {
                     media: mediaPopup,
                     clipboard: clipboardPopup,
                     workspaces: workspacePopup,
+                    displays: displaysPopup,
                     notifications: calendarPopup,
                 })[win.mode] ?? null
             }
@@ -85,4 +86,5 @@ PanelWindow {
     Component { id: mediaPopup; MediaPopup {} }
     Component { id: clipboardPopup; ClipboardPopup {} }
     Component { id: workspacePopup; WorkspacePopup {} }
+    Component { id: displaysPopup; DisplaysPopup {} }
 }

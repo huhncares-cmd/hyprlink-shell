@@ -276,6 +276,7 @@ PanelWindow {
                 BarPill { icon: "view_carousel"; active: bar.popupOpen("workspaces"); onClicked: bar.toggle("workspaces") }
                 BarPill { icon: "content_paste"; active: bar.popupOpen("clipboard"); onClicked: bar.toggle("clipboard") }
                 BarPill { icon: "wallpaper"; active: bar.popupOpen("wallpaper"); onClicked: bar.toggle("wallpaper") }
+                BarPill { visible: Theme.displayCount > 1; icon: "monitor"; active: bar.popupOpen("displays"); onClicked: bar.toggle("displays") }
             }
 
             BarIsland {

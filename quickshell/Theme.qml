@@ -8,7 +8,7 @@ Singleton {
     id: root
 
     // ---- popups & sidebar -------------------------------------------------
-    property string activePopup: ""   // wifi, bluetooth, audio, power, wallpaper, calendar, clipboard, workspaces
+    property string activePopup: ""   // wifi, bluetooth, audio, power, wallpaper, calendar, clipboard, workspaces, displays
     property var activeScreen: null
     property bool aiSidebarOpen: false
     property var aiSidebarScreen: null
@@ -16,6 +16,11 @@ Singleton {
     property int cachedBrightness: -1
     property var cachedWorkspaces: ({})
     property bool workspacesFocusSave: false
+
+    // Screens in use, mirrored ones included. Stays 0 without the Hyprland config that can arrange
+    // them (hypr/displays.lua), and with fewer than two there is nothing to arrange.
+    property int displayCount: 0
+    readonly property var displaysCommand: ["sh", "-c", "[ -e \"$HOME/.config/hypr/displays.lua\" ] && exec hyprctl monitors all -j"]
 
     // The assistant is switched on and off in HyprLink (settings, tray icon, command line).
     property bool aiEnabled: false
