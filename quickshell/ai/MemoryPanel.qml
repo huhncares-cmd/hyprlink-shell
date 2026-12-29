@@ -13,8 +13,8 @@ ColumnLayout {
     spacing: 10
 
     Heading {
-        title: panel.sidebar.memories.length === 0 ? "Nothing remembered yet"
-            : panel.sidebar.memories.length + (panel.sidebar.memories.length === 1 ? " note" : " notes") + " in ~/ai-memory"
+        title: panel.sidebar.memories.length === 0 ? I18n.tr("Nothing remembered yet")
+            : I18n.count(panel.sidebar.memories.length, "1 note in ~/ai-memory", "{n} notes in ~/ai-memory")
         IconButton { icon: "folder_open"; onClicked: Quickshell.execDetached(["xdg-open", panel.folder]) }
     }
 

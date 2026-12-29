@@ -20,6 +20,7 @@ GridLayout {
     property string filter: ""
     property var info: ({ accounts: [], events: [], day_dots: {}, errors: [] })
     readonly property string day: selected || today
+    readonly property string dayName: I18n.date(new Date(day + "T12:00:00"), "dddd, MMM d")
     readonly property var dayEvents: (info.events || []).filter(e => e.date === day && (!filter || e.account_id === filter))
 
     function iso(d: var): string {
@@ -49,7 +50,7 @@ GridLayout {
         name: "month"
 
         Title {
-            title: Qt.locale("en_US").standaloneMonthName(root.month) + " " + root.year
+            title: I18n.locale.standaloneMonthName(root.month) + " " + root.year
             IconButton { icon: "chevron_left"; onClicked: root.shiftMonth(-1) }
             IconButton {
                 icon: "today"
@@ -71,13 +72,13 @@ GridLayout {
             rowSpacing: 2
 
             Repeater {
-                model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                model: [1, 2, 3, 4, 5, 6, 0]
                 delegate: UiText {
-                    required property string modelData
+                    required property int modelData
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     horizontalAlignment: Text.AlignHCenter
-                    text: modelData
+                    text: I18n.locale.standaloneDayName(modelData, Locale.ShortFormat)
                     muted: true
                     small: true
                 }
@@ -148,7 +149,7 @@ GridLayout {
             spacing: 6
             visible: (root.info.accounts || []).length > 1
             Repeater {
-                model: [{ id: "", label: "All", enabled: true }].concat(root.info.accounts || [])
+                model: [{ id: "", label: I18n.tr("All"), enabled: true }].concat(root.info.accounts || [])
                 delegate: OptionChip {
                     required property var modelData
                     label: modelData.label
@@ -178,9 +179,8 @@ GridLayout {
         name: "events"
 
         Heading {
-            title: (root.dayEvents.length === 0 ? "Nothing planned " : "")
-                + (root.day === root.today ? (root.dayEvents.length === 0 ? "today" : "Today")
-                                           : (root.dayEvents.length === 0 ? "on " : "") + Qt.locale("en_US").toString(new Date(root.day + "T12:00:00"), "dddd, MMM d"))
+            title: root.day === root.today ? (root.dayEvents.length === 0 ? I18n.tr("Nothing planned today") : I18n.tr("Today"))
+                : root.dayEvents.length === 0 ? I18n.tr("Nothing planned on {day}", { day: root.dayName }) : root.dayName
             IconButton { icon: "add"; size: 32; active: root.panel === "event"; onClicked: root.panel = root.panel === "event" ? "" : "event" }
             IconButton { icon: cal.running ? "hourglass_empty" : "sync"; size: 32; onClicked: root.run(["--sync"]) }
             IconButton { icon: "settings"; size: 32; active: root.panel === "accounts"; onClicked: root.panel = root.panel === "accounts" ? "" : "accounts" }
@@ -191,8 +191,8 @@ GridLayout {
             visible: root.panel === "event"
             GroupBox {
                 spacing: 8
-                UiText { text: "New event on " + Qt.locale("en_US").toString(new Date(root.day + "T12:00:00"), "dddd, MMM d"); strong: true }
-                TextField { id: evTitle; Layout.fillWidth: true; placeholder: "Title" }
+                UiText { text: I18n.tr("New event on {day}", { day: root.dayName }); strong: true }
+                TextField { id: evTitle; Layout.fillWidth: true; placeholder: I18n.tr("Title") }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
@@ -200,7 +200,7 @@ GridLayout {
                     TextField { id: evEnd; Layout.preferredWidth: 96; placeholder: "15:00" }
                     Item { Layout.fillWidth: true }
                     Button {
-                        text: "Save"
+                        text: I18n.tr("Save")
                         primary: true
                         enabled: evTitle.text.trim().length > 0
                         onClicked: {
@@ -241,10 +241,10 @@ GridLayout {
 
             GroupBox {
                 spacing: 8
-                UiText { text: "Add a calendar by its iCal address"; strong: true }
+                UiText { text: I18n.tr("Add a calendar by its iCal address"); strong: true }
                 UiText {
                     Layout.fillWidth: true
-                    text: "Google: Settings, Integrate calendar, Secret address in iCal format."
+                    text: I18n.tr("Google: Settings, Integrate calendar, Secret address in iCal format.")
                     muted: true
                     wrapMode: Text.WordWrap
                     elide: Text.ElideNone
@@ -252,14 +252,14 @@ GridLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
-                    TextField { id: icalLabel; Layout.preferredWidth: 110; placeholder: "Name" }
+                    TextField { id: icalLabel; Layout.preferredWidth: 110; placeholder: I18n.tr("Name") }
                     TextField { id: icalUrl; Layout.fillWidth: true; placeholder: "https://…/basic.ics"; mono: true }
                 }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
                     Button {
-                        text: "Add"
+                        text: I18n.tr("Add")
                         primary: true
                         enabled: icalUrl.text.trim().length > 0
                         onClicked: {
@@ -267,7 +267,7 @@ GridLayout {
                             icalLabel.text = icalUrl.text = "";
                         }
                     }
-                    Button { text: "Google settings"; onClicked: Quickshell.execDetached(["xdg-open", "https://calendar.google.com/calendar/r/settings"]) }
+                    Button { text: I18n.tr("Google settings"); onClicked: Quickshell.execDetached(["xdg-open", "https://calendar.google.com/calendar/r/settings"]) }
                     Item { Layout.fillWidth: true }
                     Button {
                         text: "OAuth"
@@ -279,10 +279,10 @@ GridLayout {
                     Layout.fillWidth: true
                     visible: false
                     spacing: 6
-                    TextField { id: oauthId; Layout.fillWidth: true; placeholder: "OAuth client ID"; mono: true; text: root.info.oauth_client_id || "" }
-                    TextField { id: oauthSecret; Layout.preferredWidth: 110; placeholder: "Secret"; password: true }
+                    TextField { id: oauthId; Layout.fillWidth: true; placeholder: I18n.tr("OAuth client ID"); mono: true; text: root.info.oauth_client_id || "" }
+                    TextField { id: oauthSecret; Layout.preferredWidth: 110; placeholder: I18n.tr("Secret"); password: true }
                     Button {
-                        text: "Sign in"
+                        text: I18n.tr("Sign in")
                         primary: true
                         onClicked: {
                             root.run(
@@ -294,7 +294,7 @@ GridLayout {
                         }
                     }
                 }
-                UiText { visible: !!root.info.synced_at; text: "Last synced " + root.info.synced_at; muted: true; small: true }
+                UiText { visible: !!root.info.synced_at; text: I18n.tr("Last synced {time}", { time: root.info.synced_at }); muted: true; small: true }
             }
         }
 
@@ -307,8 +307,8 @@ GridLayout {
                     required property var modelData
                     interactive: false
                     dot: modelData.color || Theme.primary
-                    title: modelData.title
-                    subtitle: [modelData.time_label, modelData.account_label, modelData.location].filter(t => t).join(", ")
+                    title: modelData.title === "(No title)" ? I18n.tr("(No title)") : modelData.title
+                    subtitle: [modelData.time_label === "All Day" ? I18n.tr("All day") : modelData.time_label, modelData.account_label, modelData.location].filter(t => t).join(", ")
                     IconButton {
                         visible: /^https?:\/\//i.test(String(ev.modelData.url || ""))
                         icon: "open_in_new"

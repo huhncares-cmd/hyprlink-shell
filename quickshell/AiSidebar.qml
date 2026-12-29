@@ -35,7 +35,7 @@ PanelWindow {
     property var sessions: []
     property var memories: []
     property string sessionId: ""
-    property string sessionTitle: "New Chat"
+    property string sessionTitle: ""
     property string liveStatus: ""
     property var pendingConfirm: null
     property string panel: ""            // "", "sessions", "memory", "settings", "models"
@@ -48,7 +48,7 @@ PanelWindow {
     readonly property string liveFile: Quickshell.env("XDG_RUNTIME_DIR") + "/quickshell-ai/ai-live.json"
 
     function providerLabel(p: string): string {
-        return ({ openai_oauth: "ChatGPT", openai_api: "OpenAI", gemini_api: "Gemini", custom: "Custom API" })[p] || p;
+        return ({ openai_oauth: "ChatGPT", openai_api: "OpenAI", gemini_api: "Gemini", custom: I18n.tr("Custom API") })[p] || p;
     }
 
     function applyState(d: var) {
@@ -62,7 +62,7 @@ PanelWindow {
         if (memoryList) memories = memoryList;
         if (d.session && d.session.id) {
             sessionId = d.session.id;
-            sessionTitle = d.session.title || "New Chat";
+            sessionTitle = d.session.title || "";
         }
         if (d.live_status !== undefined) liveStatus = d.live_status || "";
         if (d.pending_confirmation !== undefined) pendingConfirm = d.pending_confirmation || null;
@@ -120,7 +120,7 @@ PanelWindow {
         input.text = "";
         panel = "";
         messages.append({ json: JSON.stringify({ role: "user", text: text, timestamp: Qt.formatTime(new Date(), "hh:mm") }) });
-        liveStatus = config.screen_context ? "Capturing screen…" : "Sending…";
+        liveStatus = config.screen_context ? I18n.tr("Capturing screen…") : I18n.tr("Sending…");
         chat.toEnd();
         sendProc.environment = { "HYPRLINK_PAYLOAD": text };
         sendProc.command = Theme.agent(["--send-stdin", "--session=" + sessionId]);
@@ -154,7 +154,7 @@ PanelWindow {
         onResult: (d) => {
             if (d.recording) {
                 sidebar.voiceRecording = true;
-                sidebar.liveStatus = "Listening, click again to stop";
+                sidebar.liveStatus = I18n.tr("Listening, click again to stop");
             } else {
                 sidebar.voiceRecording = false;
                 sidebar.voiceTranscribing = false;
@@ -163,7 +163,7 @@ PanelWindow {
                     input.text = input.text.trim() ? (input.text.trim() + " " + d.text) : d.text;
                     input.forceActiveFocus();
                 } else {
-                    sidebar.liveStatus = d.error || "No speech detected";
+                    sidebar.liveStatus = d.error || I18n.tr("No speech detected");
                 }
             }
         }
@@ -175,7 +175,7 @@ PanelWindow {
         } else {
             sidebar.voiceRecording = false;
             sidebar.voiceTranscribing = true;
-            sidebar.liveStatus = "Transcribing speech…";
+            sidebar.liveStatus = I18n.tr("Transcribing speech…");
             voiceCmd.exec(["python3", Theme.script("voice-input.py"), "--stop"]);
         }
     }
@@ -257,7 +257,7 @@ PanelWindow {
                     spacing: 0
                     UiText {
                         Layout.fillWidth: true
-                        text: ({ settings: "Settings", sessions: "Chats", memory: "Memory" })[sidebar.panel] || "Assistant"
+                        text: ({ settings: I18n.tr("Settings"), sessions: I18n.tr("Chats"), memory: I18n.tr("Memory") })[sidebar.panel] || I18n.tr("Assistant")
                         title: true
                         size: 24
                     }
@@ -269,7 +269,7 @@ PanelWindow {
                         spacing: 3
                         UiText {
                             Layout.maximumWidth: 230
-                            text: sidebar.providerLabel(sidebar.provider) + ", " + (sidebar.model || "choose a model")
+                            text: sidebar.providerLabel(sidebar.provider) + ", " + (sidebar.model || I18n.tr("choose a model"))
                             size: 13
                             color: modelRow.ink
                             MouseArea {
@@ -439,13 +439,13 @@ PanelWindow {
                     visible: messages.count === 0 && sidebar.panel === ""
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 4 }
                     spacing: 10
-                    UiText { Layout.leftMargin: 8; text: "How can I help?"; title: true; size: 20 }
+                    UiText { Layout.leftMargin: 8; text: I18n.tr("How can I help?"); title: true; size: 20 }
                     Group {
                         Repeater {
                             model: [
-                                { icon: "monitor", text: "What is on my screen right now?" },
-                                { icon: "storage", text: "Show disk usage and top processes" },
-                                { icon: "web_asset", text: "List all open windows" }
+                                { icon: "monitor", text: I18n.tr("What is on my screen right now?") },
+                                { icon: "storage", text: I18n.tr("Show disk usage and top processes") },
+                                { icon: "web_asset", text: I18n.tr("List all open windows") }
                             ]
                             delegate: ListItem {
                                 required property var modelData
@@ -480,7 +480,7 @@ PanelWindow {
                     spacing: 6
                     UiText {
                         Layout.fillWidth: true
-                        text: (sidebar.pendingConfirm && sidebar.pendingConfirm.description) || "Run this command?"
+                        text: (sidebar.pendingConfirm && sidebar.pendingConfirm.description) || I18n.tr("Run this command?")
                         strong: true
                         wrapMode: Text.WordWrap
                         elide: Text.ElideNone
@@ -499,8 +499,8 @@ PanelWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        Button { Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 42; text: "Reject"; base: Theme.containerHighest; ink: Theme.text; onClicked: sidebar.confirmCommand(false) }
-                        Button { Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 42; text: "Run"; primary: true; onClicked: sidebar.confirmCommand(true) }
+                        Button { Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 42; text: I18n.tr("Reject"); base: Theme.containerHighest; ink: Theme.text; onClicked: sidebar.confirmCommand(false) }
+                        Button { Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 42; text: I18n.tr("Run"); primary: true; onClicked: sidebar.confirmCommand(true) }
                     }
                 }
             }
@@ -511,10 +511,10 @@ PanelWindow {
                 checks: true
                 segmentHeight: 36
                 options: [
-                    { value: "screen_context", label: "Windows" },
-                    { value: "attach_screenshot", label: "Screen" },
+                    { value: "screen_context", label: I18n.tr("Windows") },
+                    { value: "attach_screenshot", label: I18n.tr("Screen") },
                     { value: "system_actions", label: "Shell" },
-                    { value: "memory_writes", label: "Memory" }
+                    { value: "memory_writes", label: I18n.tr("Memory") }
                 ]
                 chosen: (key) => !!sidebar.config[key] && (key !== "attach_screenshot" || !!sidebar.config.screen_context)
                 onPicked: (key) => sidebar.toggleOption(key)
@@ -567,7 +567,7 @@ PanelWindow {
 
                         UiText {
                             visible: !input.text
-                            text: "Message"
+                            text: I18n.tr("Message")
                             muted: true
                         }
                     }

@@ -9,7 +9,7 @@ ColumnLayout {
     readonly property bool wantsKeyboard: false
 
     Title {
-        title: "Displays"
+        title: I18n.tr("Displays")
         IconButton { icon: "settings"; onClicked: Theme.openSettings("screens", Theme.activeScreen) }
     }
     ScreenDesk { Layout.fillWidth: true; Layout.bottomMargin: 2 }

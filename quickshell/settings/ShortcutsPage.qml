@@ -28,7 +28,7 @@ FocusScope {
     function nameOf(target: string): string {
         const id = target.slice(4);
         if (target.startsWith("app:")) return root.apps[Number(id)]?.name ?? "";
-        return Parts.actions().find(i => i.id === id)?.name ?? "";
+        return I18n.tr(Parts.actions().find(i => i.id === id)?.name ?? "");
     }
     // Several at once: { "key:lock": [ … ], "app:0": [ … ] }
     function setKeys(changes: var) {
@@ -72,11 +72,11 @@ FocusScope {
             return;
         }
         if (digits && !/^\d$/.test(key)) {
-            root.note = "Hold the keys and press a number.";
+            root.note = I18n.tr("Hold the keys and press a number.");
             return;
         }
         if (Parts.needsModifier(key) && !held.some(m => m !== "SHIFT")) {
-            root.note = "Hold Super, Ctrl or Alt as well, otherwise you could not type this key any more.";
+            root.note = I18n.tr("Hold Super, Ctrl or Alt as well, otherwise you could not type this key any more.");
             return;
         }
         const target = root.target, index = root.at;
@@ -97,7 +97,7 @@ FocusScope {
         changes[target] = own.filter((k, i) => own.findIndex(o => Parts.sameKeys(o, k)) === i);
         record("", -1);
         setKeys(changes);
-        if (taken.length > 0) root.note = Parts.keyLabel(keys, digits) + " no longer belongs to: " + taken.join(", ") + ".";
+        if (taken.length > 0) root.note = I18n.tr("{keys} no longer belongs to: {names}.", { keys: Parts.keyLabel(keys, digits, I18n.tr), names: taken.join(", ") });
         else if (!digits) used.look(keys);
     }
 
@@ -126,7 +126,7 @@ FocusScope {
         }
         onResult: (data) => {
             const count = Theme.list(data).filter(b => b.submap === "" && Parts.sameKeys(Parts.bindKeys(b), used.keys)).length;
-            if (count > 1) root.note = Parts.keyLabel(used.keys, false) + " is also set in your hyprland.lua. Both will happen.";
+            if (count > 1) root.note = I18n.tr("{keys} is also set in your hyprland.lua. Both will happen.", { keys: Parts.keyLabel(used.keys, false, I18n.tr) });
         }
     }
 
@@ -140,14 +140,14 @@ FocusScope {
         Hint {
             visible: Desk.ready
             problem: Desk.problem !== ""
-            text: problem ? Desk.problem : root.note !== "" ? root.note : "Click a shortcut to change it, or + to add one."
+            text: problem ? Desk.problem : root.note !== "" ? root.note : I18n.tr("Click a shortcut to change it, or + to add one.")
         }
 
         Heading {
             visible: Desk.ready
-            title: "Apps"
+            title: I18n.tr("Apps")
             Button {
-                text: root.adding ? "Cancel" : "Add app"
+                text: root.adding ? I18n.tr("Cancel") : I18n.tr("Add app")
                 icon: root.adding ? "" : "add"
                 implicitHeight: 34
                 onClicked: {
@@ -166,7 +166,7 @@ FocusScope {
             TextField {
                 id: search
                 Layout.fillWidth: true
-                placeholder: "Search an app or type a command"
+                placeholder: I18n.tr("Search an app or type a command")
                 onCancelled: root.adding = false
             }
             Group {
@@ -185,8 +185,8 @@ FocusScope {
                 ListItem {
                     visible: picker.wanted !== ""
                     icon: "terminal"
-                    title: "Run “" + search.text.trim() + "”"
-                    subtitle: "As a command"
+                    title: I18n.tr("Run “{command}”", { command: search.text.trim() })
+                    subtitle: I18n.tr("As a command")
                     onClicked: root.addApp(search.text.trim(), search.text.trim())
                 }
             }
@@ -222,14 +222,14 @@ FocusScope {
                 required property var modelData
                 Layout.fillWidth: true
                 spacing: 10
-                Heading { title: group.modelData.group }
+                Heading { title: I18n.tr(group.modelData.group) }
                 Group {
                     Repeater {
                         model: group.modelData.items
                         delegate: KeyRow {
                             required property var modelData
                             readonly property string target: "key:" + modelData.id
-                            title: modelData.name
+                            title: I18n.tr(modelData.name)
                             digits: modelData.digits === true
                             keys: root.keysOf(target)
                             recording: root.target === target ? root.at : -1
@@ -244,7 +244,7 @@ FocusScope {
         Button {
             Layout.topMargin: 8
             visible: Desk.ready
-            text: "Reset all shortcuts"
+            text: I18n.tr("Reset all shortcuts")
             icon: "restart_alt"
             onClicked: Settings.change({ keys: undefined, apps: undefined })
         }

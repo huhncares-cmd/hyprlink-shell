@@ -59,16 +59,20 @@ const defaultHidden = ["power.sleep"];
 const shortcuts = [
     { group: "Shell", items: [
         { id: "settings", name: "Settings" },
+        { id: "launcher", name: "App launcher" },
+        { id: "emoji", name: "Emoji" },
         { id: "assistant", name: "Assistant" },
         { id: "calendar", name: "Calendar and notifications" },
         { id: "media", name: "Media" },
         { id: "workspaces", name: "Saved workspaces" },
         { id: "save_workspaces", name: "Save a workspace" },
         { id: "wallpaper", name: "Wallpaper" },
+        { id: "random_wallpaper", name: "Random wallpaper" },
         { id: "displays", name: "Displays" },
         { id: "mirror", name: "Mirror or extend the screens" },
         { id: "close", name: "Close menus" },
         { id: "lock", name: "Lock the screen" },
+        { id: "session", name: "Log out or power off" },
         { id: "brightness_up", name: "Brighter" },
         { id: "brightness_down", name: "Darker" },
     ] },
@@ -92,6 +96,16 @@ const defaultBar = {
     right: ["tray", "audio", "bluetooth", "wifi", "power", "more"],
 };
 const defaultHideText = ["bluetooth", "wifi"];
+const languages = [{ id: "en", name: "English" }, { id: "de", name: "Deutsch" }];
+
+// Language of the session, "en" if the shell does not speak it. `env` reads a variable. Like gettext:
+// LC_ALL before LC_MESSAGES before LANG, and LANGUAGE is a list of wishes that C and POSIX ignore.
+function systemLanguage(env) {
+    const known = raw => languages.find(l => l.id === raw.trim().split(/[-_.@]/)[0].toLowerCase())?.id ?? "";
+    const raw = ["LC_ALL", "LC_MESSAGES", "LANG"].map(env).find(v => v) ?? "";
+    const wishes = raw === "" || /^(C|POSIX)\b/.test(raw) ? [] : env("LANGUAGE").split(":");
+    return wishes.concat([raw]).map(known).find(id => id !== "") ?? "en";
+}
 
 // Array.flatMap, which Qt does not have
 function joined(items, lists) {
@@ -121,12 +135,14 @@ function normalised(raw) {
     const out = {
         bar: bar,
         position: given.position === "bottom" ? "bottom" : "top",
+        language: languages.some(l => l.id === given.language) ? given.language : "auto",
         hideText: list(given.hideText, modules.filter(m => m.text), defaultHideText),
         off: off,
         menus: {},
         hidden: list(given.hidden, hideable(), defaultHidden),
     };
     for (const menu of menus) out.menus[menu.id] = order(menu, given.menus);
+    if (["off", "dock", "always"].includes(given.charge)) out.charge = given.charge;
     // These are read by hyprland/init.lua. Without them the options in hyprland.lua count.
     const keys = {};
     if (isObject(given.keys)) {
@@ -188,10 +204,10 @@ const keyNames = {
     XF86DISPLAY: "Display key", XF86MONBRIGHTNESSUP: "Brightness up", XF86MONBRIGHTNESSDOWN: "Brightness down",
 };
 
-// "SUPER + SHIFT + udiaeresis" as people say it: "Super + Shift + Ü".
-function keyLabel(keys, digits) {
+// "SUPER + SHIFT + udiaeresis" as people say it: "Super + Shift + Ü". `tr` translates the names.
+function keyLabel(keys, digits, tr) {
     const parts = keys.split("+").map(p => p.trim()).filter(p => p !== "")
-        .map(p => keyNames[p.toUpperCase()] ?? (/^code:/i.test(p) ? "Key " + p.slice(5) : p.replace(/^XF86/, "")));
+        .map(p => keyNames[p.toUpperCase()] ? tr(keyNames[p.toUpperCase()]) : /^code:/i.test(p) ? tr("Key {n}", { n: p.slice(5) }) : p.replace(/^XF86/, ""));
     return parts.concat(digits ? ["1 … 9"] : []).join(" + ");
 }
 

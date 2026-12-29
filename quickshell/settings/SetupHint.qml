@@ -11,10 +11,10 @@ GroupBox {
     property bool copied: false
     padding: 18
 
-    UiText { text: "One line is missing"; title: true }
+    UiText { text: I18n.tr("One line is missing"); title: true }
     Hint {
         Layout.leftMargin: 0
-        text: "Add it at the end of ~/.config/hypr/hyprland.lua. Then you can set shortcuts, screens and desktops here."
+        text: I18n.tr("Add it at the end of ~/.config/hypr/hyprland.lua. Then you can set shortcuts, screens and desktops here.")
     }
     Rectangle {
         Layout.fillWidth: true
@@ -32,7 +32,7 @@ GroupBox {
         }
     }
     Button {
-        text: root.copied ? "Copied" : "Copy"
+        text: root.copied ? I18n.tr("Copied") : I18n.tr("Copy")
         icon: root.copied ? "check" : "content_copy"
         onClicked: {
             Quickshell.clipboardText = root.line;

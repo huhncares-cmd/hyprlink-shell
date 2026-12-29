@@ -54,8 +54,8 @@ ColumnLayout {
     Segmented {
         visible: root.all.length > 1
         options: [
-            { label: "Extend", value: false },
-            { label: "Mirror", value: true }
+            { label: I18n.tr("Extend"), value: false },
+            { label: I18n.tr("Mirror"), value: true }
         ]
         current: root.mirrored
         onPicked: (v) => { if (v !== root.mirrored) Desk.run("hyprlink_shell.displays.toggle_mirror()"); }
@@ -127,7 +127,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         visible: text !== "" && tile.width > 80 && tile.height > 44
                         horizontalAlignment: Text.AlignHCenter
-                        text: tile.modelData === Desk.primary ? "Primary" : ""
+                        text: tile.modelData === Desk.primary ? I18n.tr("Primary") : ""
                         small: true
                         color: tile.ink
                     }
@@ -175,9 +175,9 @@ ColumnLayout {
         readonly property string key: Desk.keyText("mirror")
         problem: Desk.problem !== ""
         text: problem ? Desk.problem
-            : root.all.length < 2 ? "Connect a second screen to arrange them here."
-            : root.mirrored ? "All screens show the same picture." + (key ? "\n" + key + " switches back." : "")
-            : "Drag the screens to where they stand on your desk." + (key ? "\n" + key + " switches between Extend and Mirror." : "")
+            : root.all.length < 2 ? I18n.tr("Connect a second screen to arrange them here.")
+            : root.mirrored ? I18n.tr("All screens show the same picture.") + (key ? "\n" + I18n.tr("{keys} switches back.", { keys: key }) : "")
+            : I18n.tr("Drag the screens to where they stand on your desk.") + (key ? "\n" + I18n.tr("{keys} switches between Extend and Mirror.", { keys: key }) : "")
     }
 
     Group {
@@ -191,10 +191,10 @@ ColumnLayout {
             icon: "monitor"
             title: root.selected ? root.selected.label : ""
             subtitle: root.selected ? root.selected.pixels : ""
-            UiText { visible: options.name === Desk.primary; Layout.rightMargin: 8; text: "Primary screen"; muted: true }
+            UiText { visible: options.name === Desk.primary; Layout.rightMargin: 8; text: I18n.tr("Primary screen"); muted: true }
             Button {
                 visible: options.name !== Desk.primary
-                text: "Set as primary"
+                text: I18n.tr("Set as primary")
                 implicitHeight: 34
                 onClicked: Desk.run("hyprlink_shell.displays.set(" + JSON.stringify(options.name) + ", 'primary', true)")
             }
@@ -203,7 +203,7 @@ ColumnLayout {
             visible: root.showDesktops && !Desk.shared
             interactive: false
             icon: "filter_none"
-            title: "Desktops"
+            title: I18n.tr("Desktops")
             subtitle: root.range(options.name)
             Stepper {
                 value: options.numbers.length

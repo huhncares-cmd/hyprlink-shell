@@ -12,7 +12,7 @@ ColumnLayout {
     readonly property var part: Parts.find(editor.selected)
     readonly property string zone: part === null ? "" : Parts.zoneOf(Settings.values.bar, Settings.values.off, part.id)
 
-    Hint { text: "Drag the parts to where you want them. Click one for its options." }
+    Hint { text: I18n.tr("Drag the parts to where you want them. Click one for its options.") }
 
     BarEditor { id: editor; Layout.fillWidth: true }
 
@@ -21,14 +21,14 @@ ColumnLayout {
         ListItem {
             interactive: false
             icon: root.part?.icon ?? ""
-            title: root.part?.name ?? ""
+            title: I18n.tr(root.part?.name ?? "")
             Segmented {
                 Layout.fillWidth: false
                 Layout.preferredWidth: options.length * 74
                 segmentHeight: 34
                 base: Theme.containerHighest
-                options: [{ label: "Bar", value: "bar" }]
-                    .concat(root.part !== null && Parts.fitsMore(root.part.id) ? [{ label: "More", value: "more" }] : [], [{ label: "Off", value: "off" }])
+                options: [{ label: I18n.tr("Bar"), value: "bar" }]
+                    .concat(root.part !== null && Parts.fitsMore(root.part.id) ? [{ label: I18n.tr("More"), value: "more" }] : [], [{ label: I18n.tr("Off"), value: "off" }])
                 current: Parts.zones.includes(root.zone) ? "bar" : root.zone
                 onPicked: (v) => {
                     if (v !== current) Settings.change(Parts.moved(Settings.values.bar, Settings.values.off, root.part.id, v === "bar" ? "right" : v, ""));
@@ -37,7 +37,7 @@ ColumnLayout {
         }
         ListItem {
             visible: !!root.part?.text
-            title: root.part?.text ?? ""
+            title: I18n.tr(root.part?.text ?? "")
             onClicked: Settings.setShowsText(root.part.id, !Settings.showsText(root.part.id))
             Toggle {
                 checked: root.part !== null && Settings.showsText(root.part.id)
@@ -46,11 +46,11 @@ ColumnLayout {
         }
     }
 
-    Heading { title: "Place on the screen" }
+    Heading { title: I18n.tr("Place on the screen") }
     Segmented {
         options: [
-            { label: "Top", value: "top" },
-            { label: "Bottom", value: "bottom" }
+            { label: I18n.tr("Top"), value: "top" },
+            { label: I18n.tr("Bottom"), value: "bottom" }
         ]
         current: Settings.values.position
         onPicked: (v) => Settings.change({ position: v })
@@ -58,7 +58,7 @@ ColumnLayout {
 
     Button {
         Layout.topMargin: 8
-        text: "Reset the bar"
+        text: I18n.tr("Reset the bar")
         icon: "restart_alt"
         onClicked: {
             editor.selected = "";

@@ -143,7 +143,7 @@ PanelWindow {
             icon: "chat_bubble"
             active: Theme.aiSidebarOpen && Theme.aiSidebarScreen === bar.targetScreen
             onClicked: (m) => m.button === Qt.RightButton
-                ? Quickshell.execDetached(["ulauncher-toggle"])
+                ? Theme.togglePopup("launcher", bar.targetScreen)
                 : Theme.toggleAiSidebar(bar.targetScreen)
         }
     }
@@ -219,8 +219,8 @@ PanelWindow {
         id: clockPart
         BarPill {
             icon: NotificationStore.dnd ? "notifications_off" : ""
-            detail: Settings.showsText("clock") ? Qt.locale("en_US").toString(clock.date, "ddd dd MMM") : ""
-            label: Qt.locale("en_US").toString(clock.date, "HH:mm")
+            detail: Settings.showsText("clock") ? I18n.date(clock.date, "ddd dd MMM") : ""
+            label: Qt.formatTime(clock.date, "HH:mm")
             badgeCount: NotificationStore.unreadCount
             active: bar.popupOpen("calendar")
             onClicked: (m) => {
@@ -311,7 +311,7 @@ PanelWindow {
             readonly property int volume: sink && sink.audio ? Math.round(sink.audio.volume * 100) : 0
             icon: muted ? "volume_off" : volume > 50 ? "volume_up" : volume > 0 ? "volume_down" : "volume_mute"
             iconColor: muted ? Theme.error : Theme.textDim
-            label: muted || !Settings.showsText("audio") ? "" : volume + "%"
+            label: muted || !Settings.showsText("audio") ? "" : I18n.percent(volume)
             active: bar.popupOpen("audio")
             onClicked: (m) => {
                 if (m.button === Qt.MiddleButton && sink && sink.audio) sink.audio.muted = !sink.audio.muted;
@@ -356,7 +356,7 @@ PanelWindow {
             readonly property bool charging: battery && (battery.state === UPowerDeviceState.Charging || battery.state === UPowerDeviceState.FullyCharged)
             icon: present ? Theme.batteryIcon(percent, charging) : "power_settings_new"
             iconColor: percent <= 20 && !charging ? Theme.error : Theme.textDim
-            label: present && Settings.showsText("power") ? percent + "%" : ""
+            label: present && Settings.showsText("power") ? I18n.percent(percent) : ""
             active: bar.popupOpen("power")
             onClicked: bar.toggle("power")
         }

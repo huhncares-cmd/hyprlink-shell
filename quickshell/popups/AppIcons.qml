@@ -68,7 +68,7 @@ Group {
                 last: false
                 base: Theme.container
                 icon: "arrow_back"
-                title: "Back"
+                title: I18n.tr("Back")
                 onClicked: root.path = root.path.slice(0, -1)
             }
             Repeater {

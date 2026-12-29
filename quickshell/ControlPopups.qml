@@ -13,7 +13,21 @@ PanelWindow {
     screen: targetScreen
 
     readonly property string mode: Theme.activePopup
-    readonly property bool isShowing: mode !== "" && (Theme.activeScreen === targetScreen || Theme.activeScreen === null)
+    readonly property bool isShowing: contents[mode] !== undefined && (Theme.activeScreen === targetScreen || Theme.activeScreen === null)
+    readonly property var contents: ({
+        wifi: wifiPopup,
+        bluetooth: bluetoothPopup,
+        audio: audioPopup,
+        power: systemPopup,
+        wallpaper: wallpaperPopup,
+        calendar: calendarPopup,
+        media: mediaPopup,
+        clipboard: clipboardPopup,
+        workspaces: workspacePopup,
+        displays: displaysPopup,
+        more: morePopup,
+        notifications: calendarPopup,
+    })
     // Kept until the popup closes: taking the keyboard back would end the focus grab and close it.
     property bool keyboard: false
     readonly property bool wantsKeyboard: loader.item !== null && loader.item.wantsKeyboard === true
@@ -66,20 +80,7 @@ PanelWindow {
                 id: loader
                 width: parent.width
                 active: win.isShowing
-                sourceComponent: ({
-                    wifi: wifiPopup,
-                    bluetooth: bluetoothPopup,
-                    audio: audioPopup,
-                    power: systemPopup,
-                    wallpaper: wallpaperPopup,
-                    calendar: calendarPopup,
-                    media: mediaPopup,
-                    clipboard: clipboardPopup,
-                    workspaces: workspacePopup,
-                    displays: displaysPopup,
-                    more: morePopup,
-                    notifications: calendarPopup,
-                })[win.mode] ?? null
+                sourceComponent: win.contents[win.mode] ?? null
             }
         }
     }

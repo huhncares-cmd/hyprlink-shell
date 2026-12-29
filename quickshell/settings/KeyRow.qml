@@ -55,7 +55,7 @@ ListItem {
             required property string modelData
             required property int index
             on: row.recording === index
-            text: on ? "Press the keys" : Parts.keyLabel(modelData, row.digits)
+            text: on ? I18n.tr("Press the keys") : Parts.keyLabel(modelData, row.digits, I18n.tr)
             removable: true
             onClicked: row.record(index)
             onRemoved: row.remove(index)
@@ -64,7 +64,7 @@ ListItem {
     KeyChip {
         visible: row.recording === row.keys.length
         on: true
-        text: row.digits ? "Hold the keys and press a number" : "Press the keys"
+        text: row.digits ? I18n.tr("Hold the keys and press a number") : I18n.tr("Press the keys")
         onClicked: row.record(-1)
     }
     IconButton {

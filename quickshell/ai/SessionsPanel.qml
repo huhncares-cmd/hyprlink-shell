@@ -24,11 +24,11 @@ ColumnLayout {
 
     function ago(ts: real): string {
         const diff = Date.now() / 1000 - ts;
-        if (diff < 60) return "now";
-        if (diff < 3600) return Math.floor(diff / 60) + " min";
-        if (diff < 86400) return Math.floor(diff / 3600) + " h";
-        if (diff < 7 * 86400) return Math.floor(diff / 86400) + " d";
-        return Qt.formatDate(new Date(ts * 1000), "yyyy-MM-dd");
+        if (diff < 60) return I18n.tr("now");
+        if (diff < 3600) return I18n.tr("{n} min", { n: Math.floor(diff / 60) });
+        if (diff < 86400) return I18n.tr("{n} h", { n: Math.floor(diff / 3600) });
+        if (diff < 7 * 86400) return I18n.tr("{n} d", { n: Math.floor(diff / 86400) });
+        return I18n.date(new Date(ts * 1000), "yyyy-MM-dd");
     }
 
     JsonCommand {
@@ -43,14 +43,14 @@ ColumnLayout {
 
     TextField {
         Layout.fillWidth: true
-        placeholder: "Search chats"
+        placeholder: I18n.tr("Search chats")
         onEdited: (t) => { panel.query = t.trim(); debounce.restart(); }
     }
 
     UiText {
         Layout.leftMargin: 8
         visible: list.count === 0
-        text: panel.query ? "No matches" : "No chats yet"
+        text: panel.query ? I18n.tr("No matches") : I18n.tr("No chats yet")
         muted: true
     }
 
@@ -68,7 +68,7 @@ ColumnLayout {
             first: index === 0
             last: index === list.count - 1
             width: list.width
-            title: modelData.title || "New Chat"
+            title: modelData.title || I18n.tr("New Chat")
             subtitle: modelData.match || modelData.preview || ""
             selected: modelData.id === panel.sidebar.sessionId
             onClicked: panel.sidebar.sessionAction(["--session-switch", modelData.id])

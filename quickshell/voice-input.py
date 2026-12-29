@@ -38,7 +38,7 @@ def start_recording() -> dict:
     elif shutil.which("parecord"):
         cmd = ["parecord", "--rate=16000", "--channels=1", "--format=s16le", "--file-format=wav", str(qc.runtime_path(WAV_PATH.name))]
     else:
-        return {"ok": False, "error": "Neither pw-record nor parecord is installed."}
+        return {"ok": False, "error": qc.tr("Neither pw-record nor parecord is installed.")}
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     qc.write_text(qc.runtime_path(PID_PATH.name), str(proc.pid), mode=0o600)
     return {"ok": True, "recording": True, "pid": proc.pid}
@@ -164,12 +164,12 @@ def stop_and_transcribe() -> dict:
     stop_process_only()
     try:
         if not WAV_PATH.is_file():
-            return {"ok": False, "error": "No speech recorded."}
+            return {"ok": False, "error": qc.tr("No speech recorded.")}
         sz = WAV_PATH.stat().st_size
         if sz < 1024:
-            return {"ok": False, "error": "No speech recorded."}
+            return {"ok": False, "error": qc.tr("No speech recorded.")}
         if sz > _MAX_WAV_BYTES:
-            return {"ok": False, "error": "Recording exceeds 15 MiB limit."}
+            return {"ok": False, "error": qc.tr("Recording exceeds 15 MiB limit.")}
 
         cfg = store.load_config()
         keys = cfg.get("api_keys") or {}
@@ -181,7 +181,7 @@ def stop_and_transcribe() -> dict:
 
         if text:
             return {"ok": True, "text": text}
-        return {"ok": False, "error": "Transcription failed (install whisper.cpp or configure a Gemini/OpenAI API key)."}
+        return {"ok": False, "error": qc.tr("Transcription failed (install whisper.cpp or configure a Gemini/OpenAI API key).")}
     finally:
         WAV_PATH.unlink(missing_ok=True)
 

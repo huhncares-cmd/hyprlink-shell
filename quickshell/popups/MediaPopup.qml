@@ -42,7 +42,7 @@ ColumnLayout {
         }
     }
 
-    Title { visible: root.player === null; title: "Nothing is playing" }
+    Title { visible: root.player === null; title: I18n.tr("Nothing is playing") }
 
     // ---- player switcher (only shown when 2+ players exist) ---------------
     Flow {
@@ -56,7 +56,7 @@ ColumnLayout {
                 required property var modelData
                 required property int index
                 icon: modelData.isPlaying ? "play_arrow" : "pause"
-                label: modelData.identity || "Player"
+                label: modelData.identity || I18n.tr("Player")
                 on: root.player === modelData
                 onToggled: root.selectedIndex = index
             }
@@ -98,7 +98,7 @@ ColumnLayout {
 
             UiText {
                 Layout.fillWidth: true
-                text: root.player ? (root.player.trackTitle || "Unknown track") : ""
+                text: root.player ? (root.player.trackTitle || I18n.tr("Unknown track")) : ""
                 title: true
                 size: 19
                 wrapMode: Text.WordWrap

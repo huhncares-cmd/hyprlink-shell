@@ -18,7 +18,7 @@ ColumnLayout {
     Component.onCompleted: cmd.exec(Theme.bridge(["--clipboard-list"]))
 
     Title {
-        title: "Clipboard"
+        title: I18n.tr("Clipboard")
         IconButton { icon: "refresh"; onClicked: cmd.exec(Theme.bridge(["--clipboard-list"])) }
         IconButton { icon: "delete_sweep"; danger: true; onClicked: cmd.exec(Theme.bridge(["--clipboard-clear"])) }
     }
@@ -26,7 +26,7 @@ ColumnLayout {
     UiText {
         Layout.leftMargin: 8
         visible: root.history.length === 0
-        text: "Nothing copied yet"
+        text: I18n.tr("Nothing copied yet")
         muted: true
     }
 
@@ -41,7 +41,7 @@ ColumnLayout {
                 required property var modelData
                 title: (modelData.filename || modelData.text || "").replace(/\s+/g, " ")
                 subtitle: (modelData.kind === "image" || modelData.kind === "file")
-                    ? ((modelData.kind === "image" ? "Image" : "File") + (modelData.time ? ", " + modelData.time : ""))
+                    ? ((modelData.kind === "image" ? I18n.tr("Image") : I18n.tr("File")) + (modelData.time ? ", " + modelData.time : ""))
                     : ""
                 thumbnail: (modelData.kind === "image" && modelData.path) ? ("file://" + modelData.path) : ""
                 icon: modelData.kind === "image" ? "image" : modelData.kind === "file" ? "insert_drive_file" : ""

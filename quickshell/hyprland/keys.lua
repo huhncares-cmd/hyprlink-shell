@@ -8,10 +8,14 @@ local bound = {}
 local mod = "SUPER"
 
 -- Used unless hyprland.lua or the settings say otherwise. What Hyprland configs usually have
--- themselves (windows, desktops, lock) has no shortcut here, so that nothing happens twice.
+-- themselves (launcher, windows, desktops, lock) has no shortcut here, so that nothing happens twice.
 M.defaults = {
     settings         = { "MOD + I" },
     assistant        = { "MOD + RETURN" },
+    emoji            = { "MOD + PERIOD" },
+    launcher         = {},
+    session          = {},
+    random_wallpaper = {},
     wallpaper        = { "MOD + R" },
     save_workspaces  = { "MOD + ALT + S" },
     workspaces       = { "MOD + ALT + W" },
@@ -51,6 +55,10 @@ local function actions(displays, desktops)
     return {
         settings         = { call("toggleSettings") },
         assistant        = { call("toggleAiSidebar") },
+        emoji            = { call("toggleEmoji") },
+        launcher         = { call("toggleLauncher") },
+        session          = { call("toggleSession") },
+        random_wallpaper = { call("randomWallpaper") },
         wallpaper        = { call("toggleWallpaper") },
         save_workspaces  = { call("openSaveWorkspace") },
         workspaces       = { call("toggleWorkspaces") },

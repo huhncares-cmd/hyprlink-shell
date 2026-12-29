@@ -11,7 +11,7 @@ ColumnLayout {
     readonly property bool wantsKeyboard: false
     readonly property var parts: Parts.modules.filter(m => Parts.zoneOf(Settings.values.bar, Settings.values.off, m.id) === "more")
 
-    Title { title: "More" }
+    Title { title: I18n.tr("More") }
 
     GridLayout {
         Layout.fillWidth: true
@@ -26,7 +26,7 @@ ColumnLayout {
                 required property var modelData
                 visible: Theme.available(modelData.id)
                 icon: (modelData.more ?? modelData).icon
-                label: (modelData.more ?? modelData).name
+                label: I18n.tr((modelData.more ?? modelData).name)
                 onClicked: {
                     if (modelData.popup) Theme.openPopup(modelData.popup, Theme.activeScreen);
                     else if (modelData.id === "settings") Theme.openSettings("", Theme.activeScreen);

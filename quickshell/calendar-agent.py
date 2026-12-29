@@ -118,7 +118,7 @@ def _refresh_google_access_token(account: dict, oauth_client: dict) -> str:
     client_secret = (account.get("client_secret") or oauth_client.get("client_secret") or "").strip()
     refresh_token = (account.get("refresh_token") or "").strip()
     if not (client_id and refresh_token):
-        raise RuntimeError(f"Missing OAuth credentials for {account.get('label')}")
+        raise RuntimeError(qc.tr("Missing OAuth credentials for {name}", name=account.get("label")))
 
     payload = _post_form_json(
         GOOGLE_TOKEN_URL,
@@ -304,16 +304,14 @@ def run_google_oauth_login() -> dict:
     if not client_id:
         return {
             "ok": False,
-            "error": (
-                "No Google OAuth Client ID configured. Either paste your Google Calendar's "
-                "'Secret address in iCal format' (.ics URL) in the Accounts tab (no OAuth setup needed!), "
-                "or enter a Google Cloud Desktop OAuth Client ID & Secret first."
+            "error": qc.tr(
+                "Enter an OAuth client ID and secret first. The iCal address of a calendar works without them."
             ),
         }
 
     code, err, redirect_uri, code_verifier = _oauth_wait_for_code(client_id)
     if err or not code:
-        return {"ok": False, "error": err or "OAuth sign-in timed out."}
+        return {"ok": False, "error": err or qc.tr("OAuth sign-in timed out.")}
 
     tok = _post_form_json(
         GOOGLE_TOKEN_URL,
@@ -376,29 +374,29 @@ def _resolve_public_https(url: str) -> tuple[urllib.parse.ParseResult, str, int]
     try:
         port = parsed.port or 443
     except ValueError as exc:
-        raise ValueError("Invalid calendar URL port") from exc
+        raise ValueError(qc.tr("Invalid calendar URL port")) from exc
     host = (parsed.hostname or "").strip().lower()
     if parsed.scheme != "https" or not host or not (1 <= port <= 65535):
-        raise ValueError("Calendar URL must use https:// with a valid host")
+        raise ValueError(qc.tr("Calendar URL must use https:// with a valid host"))
     if host in ("localhost", "localhost.localdomain") or host.endswith((".local", ".localhost")):
-        raise ValueError("Localhost calendar URLs are not allowed")
+        raise ValueError(qc.tr("Localhost calendar URLs are not allowed"))
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError as exc:
-        raise ValueError("Could not resolve calendar host") from exc
+        raise ValueError(qc.tr("Could not resolve calendar host")) from exc
     if not infos:
-        raise ValueError("Could not resolve calendar host")
+        raise ValueError(qc.tr("Could not resolve calendar host"))
     pinned = ""
     for info in infos:
         addr_str = info[4][0].split("%")[0]
         try:
             ip = ipaddress.ip_address(addr_str)
         except ValueError as exc:
-            raise ValueError("Invalid resolved IP address") from exc
+            raise ValueError(qc.tr("Invalid resolved IP address")) from exc
         if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
             ip = ip.ipv4_mapped
         if not ip.is_global or ip.is_multicast or ip.is_reserved:
-            raise ValueError("Calendar URL must point to a public internet host")
+            raise ValueError(qc.tr("Calendar URL must point to a public internet host"))
         pinned = pinned or str(ip)
     return parsed, pinned, port
 
@@ -436,7 +434,7 @@ def _fetch_ical_url_or_path(url_or_path: str) -> str:
     if source.startswith("webcal://"):
         source = "https://" + source[len("webcal://"):]
     if not source.startswith("https://"):
-        raise ValueError("Calendar URL must use https:// (or webcal://)")
+        raise ValueError(qc.tr("Calendar URL must use https:// (or webcal://)"))
     current = source
     for _ in range(_MAX_REDIRECTS + 1):
         parsed, ip, port = _resolve_public_https(current)
@@ -448,18 +446,18 @@ def _fetch_ical_url_or_path(url_or_path: str) -> str:
             if resp.status in (301, 302, 303, 307, 308):
                 location = resp.getheader("Location") or ""
                 if not location:
-                    raise ValueError("Calendar redirect without Location header")
+                    raise ValueError(qc.tr("Calendar redirect without Location header"))
                 current = urllib.parse.urljoin(current, location)  # re-validated and re-pinned next round
                 continue
             if resp.status != 200:
-                raise ValueError(f"Calendar server returned HTTP {resp.status}")
+                raise ValueError(qc.tr("Calendar server returned HTTP {status}", status=resp.status))
             raw = resp.read(_MAX_HTTP_BYTES + 1)
             if len(raw) > _MAX_HTTP_BYTES:
-                raise ValueError("Calendar feed exceeds 5 MiB limit")
+                raise ValueError(qc.tr("Calendar feed exceeds 5 MiB limit"))
             return raw.decode("utf-8", errors="replace")
         finally:
             conn.close()
-    raise ValueError("Too many calendar redirects")
+    raise ValueError(qc.tr("Too many calendar redirects"))
 
 
 def _fetch_single_account(account: dict, oauth_client: dict, win_start: dt.datetime, win_end: dt.datetime) -> tuple[list[dict], str | None]:

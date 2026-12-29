@@ -24,7 +24,7 @@ GridLayout {
         iconButton: true
         dimmed: muted
         value: node && node.audio ? node.audio.volume : 0
-        label: muted ? "Muted" : Math.round(value * 100) + "%"
+        label: muted ? I18n.tr("Muted") : I18n.percent(Math.round(value * 100))
         onMoved: (v) => node.audio.volume = v
         onIconClicked: node.audio.muted = !node.audio.muted
     }
@@ -54,7 +54,7 @@ GridLayout {
         }
     }
 
-    Title { Layout.row: 0; title: "Sound" }
+    Title { Layout.row: 0; title: I18n.tr("Sound") }
     MenuSection {
         menu: "audio"
         name: "speakers"
@@ -64,7 +64,7 @@ GridLayout {
     MenuSection {
         menu: "audio"
         name: "microphone"
-        Heading { title: "Microphone" }
+        Heading { title: I18n.tr("Microphone") }
         Volume { node: Pipewire.defaultAudioSource; openIcon: "mic"; mutedIcon: "mic_off" }
         Devices { sinks: false }
     }

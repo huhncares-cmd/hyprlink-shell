@@ -38,7 +38,7 @@ ColumnLayout {
     }
 
     Title {
-        title: "Wi-Fi"
+        title: I18n.tr("Wi-Fi")
         Toggle {
             checked: Networking.wifiEnabled
             onToggled: (v) => Networking.wifiEnabled = v
@@ -48,13 +48,13 @@ ColumnLayout {
     Group {
         visible: root.passwordTarget !== null
         GroupBox {
-            UiText { Layout.fillWidth: true; text: root.passwordTarget ? "Password for " + root.passwordTarget.name : ""; strong: true }
-            TextField { id: psk; Layout.fillWidth: true; password: true; placeholder: "Password"; onAccepted: root.connectWithPassword() }
+            UiText { Layout.fillWidth: true; text: root.passwordTarget ? I18n.tr("Password for {name}", { name: root.passwordTarget.name }) : ""; strong: true }
+            TextField { id: psk; Layout.fillWidth: true; password: true; placeholder: I18n.tr("Password"); onAccepted: root.connectWithPassword() }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
-                Button { Layout.fillWidth: true; text: "Cancel"; onClicked: { root.passwordTarget = null; psk.text = ""; } }
-                Button { Layout.fillWidth: true; text: "Connect"; primary: true; onClicked: root.connectWithPassword() }
+                Button { Layout.fillWidth: true; text: I18n.tr("Cancel"); onClicked: { root.passwordTarget = null; psk.text = ""; } }
+                Button { Layout.fillWidth: true; text: I18n.tr("Connect"); primary: true; onClicked: root.connectWithPassword() }
             }
         }
     }
@@ -63,14 +63,14 @@ ColumnLayout {
         visible: root.forgetTarget !== null
         GroupBox {
             spacing: 6
-            UiText { Layout.fillWidth: true; text: root.forgetTarget ? "Forget " + root.forgetTarget.name + "?" : ""; strong: true }
-            UiText { Layout.fillWidth: true; text: "The saved password is removed as well."; muted: true; wrapMode: Text.WordWrap }
+            UiText { Layout.fillWidth: true; text: root.forgetTarget ? I18n.tr("Forget {name}?", { name: root.forgetTarget.name }) : ""; strong: true }
+            UiText { Layout.fillWidth: true; text: I18n.tr("The saved password is removed as well."); muted: true; wrapMode: Text.WordWrap }
             RowLayout {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
                 spacing: 6
-                Button { Layout.fillWidth: true; text: "Cancel"; onClicked: root.forgetTarget = null }
-                Button { Layout.fillWidth: true; text: "Forget"; danger: true; onClicked: root.confirmForget() }
+                Button { Layout.fillWidth: true; text: I18n.tr("Cancel"); onClicked: root.forgetTarget = null }
+                Button { Layout.fillWidth: true; text: I18n.tr("Forget"); danger: true; onClicked: root.confirmForget() }
             }
         }
     }
@@ -90,7 +90,7 @@ ColumnLayout {
                 icon: Theme.wifiIcon(modelData.signalStrength)
                 iconColor: selected ? Theme.textOnPrimary : modelData.known ? Theme.primary : Theme.textDim
                 title: modelData.name
-                subtitle: modelData.stateChanging ? "Connecting…" : modelData.connected ? "Connected" : modelData.known ? "Saved" : ""
+                subtitle: modelData.stateChanging ? I18n.tr("Connecting…") : modelData.connected ? I18n.tr("Connected") : modelData.known ? I18n.tr("Saved") : ""
                 selected: modelData.connected
 
                 Icon {
@@ -126,7 +126,7 @@ ColumnLayout {
     UiText {
         Layout.leftMargin: 8
         visible: !Networking.wifiEnabled
-        text: "Wi-Fi is turned off"
+        text: I18n.tr("Wi-Fi is turned off")
         muted: true
     }
 }

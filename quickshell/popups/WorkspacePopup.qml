@@ -55,8 +55,8 @@ ColumnLayout {
     }
 
     Title {
-        title: "Workspaces"
-        subtitle: "Workspace " + root.activeWs + " has " + root.activeWindows.length + (root.activeWindows.length === 1 ? " window" : " windows")
+        title: I18n.tr("Workspaces")
+        subtitle: I18n.tr("Workspace {id}", { id: root.activeWs }) + ", " + I18n.count(root.activeWindows.length, "1 window", "{n} windows")
         IconButton {
             icon: "refresh"
             onClicked: listCmd.exec(root.wsCmd(["--list"]))
@@ -69,8 +69,8 @@ ColumnLayout {
             Segmented {
                 base: Theme.containerHighest
                 options: [
-                    { label: "Only workspace " + root.activeWs, value: "current" },
-                    { label: "All workspaces", value: "all" }
+                    { label: I18n.tr("Only workspace {id}", { id: root.activeWs }), value: "current" },
+                    { label: I18n.tr("All workspaces"), value: "all" }
                 ]
                 current: root.scope
                 onPicked: (v) => root.scope = v
@@ -81,12 +81,12 @@ ColumnLayout {
                 TextField {
                     id: nameField
                     Layout.fillWidth: true
-                    placeholder: "Name of this layout"
+                    placeholder: I18n.tr("Name of this layout")
                     onAccepted: root.saveNow()
                     onCancelled: Theme.closePopup()
                 }
                 Button {
-                    text: "Save"
+                    text: I18n.tr("Save")
                     primary: true
                     implicitHeight: 42
                     onClicked: root.saveNow()
@@ -104,7 +104,7 @@ ColumnLayout {
     }
 
     // ---- saved layouts --------------------------------------------------------
-    Heading { title: root.snapshots.length > 0 ? "Saved layouts" : "No saved layouts yet" }
+    Heading { title: root.snapshots.length > 0 ? I18n.tr("Saved layouts") : I18n.tr("No saved layouts yet") }
 
     ScrollArea {
         Layout.fillWidth: true
@@ -117,9 +117,9 @@ ColumnLayout {
                 id: snap
                 required property var modelData
                 icon: modelData.scope === "all" ? "dashboard" : "web_asset"
-                title: modelData.name || "Workspace"
-                subtitle: (modelData.scope === "all" ? "All" : "Workspace " + (modelData.source_workspace ?? ""))
-                    + ", " + (modelData.window_count ?? 0) + (modelData.window_count === 1 ? " window" : " windows")
+                title: modelData.name || I18n.tr("Workspace")
+                subtitle: (modelData.scope === "all" ? I18n.tr("All") : I18n.tr("Workspace {id}", { id: modelData.source_workspace ?? "" }))
+                    + ", " + I18n.count(modelData.window_count ?? 0, "1 window", "{n} windows")
                     + (modelData.summary ? ": " + modelData.summary : "")
                 onClicked: {
                     Quickshell.execDetached(root.wsCmd(["--restore", modelData.id]));

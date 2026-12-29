@@ -12,6 +12,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import qs_common as qc  # noqa: E402
+
 # Essential desktop/session/system processes that must never be listed as killable background apps.
 PROTECTED_NAMES = {
     "systemd", "dbus-daemon", "dbus-broker", "dbus-broker-launch",
@@ -320,10 +323,10 @@ def list_background_apps() -> dict:
 def terminate_app(pid: int, force: bool = False) -> dict:
     info = _read_proc_info(pid)
     if not info:
-        return {**list_background_apps(), "message": "Process is no longer running"}
+        return {**list_background_apps(), "message": qc.tr("It is no longer running")}
     comm = info["comm"]
     if _is_protected(info):
-        return {**list_background_apps(), "ok": False, "message": f"Protected system process: {comm}"}
+        return {**list_background_apps(), "ok": False, "message": qc.tr("{name} belongs to the system and keeps running", name=comm)}
     sig = signal.SIGKILL if force else signal.SIGTERM
     try:
         os.kill(pid, sig)
@@ -341,9 +344,9 @@ def terminate_app(pid: int, force: bool = False) -> dict:
     res = list_background_apps()
     name = _pretty_name(comm, info["argv"])
     if still_alive:
-        res["message"] = f"{name} is still running — try Force Kill"
+        res["message"] = qc.tr("{name} is still running", name=name)
     else:
-        res["message"] = f"Stopped {name}"
+        res["message"] = qc.tr("Stopped {name}", name=name)
     return res
 
 

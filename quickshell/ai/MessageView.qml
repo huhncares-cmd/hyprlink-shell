@@ -140,10 +140,11 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
-                    UiText { Layout.fillWidth: true; text: act.modelData.description || "Command"; size: 13; strong: true }
+                    UiText { Layout.fillWidth: true; text: act.modelData.description || I18n.tr("Command"); size: 13; strong: true }
                     UiText {
                         visible: !act.done
-                        text: act.modelData.status === "running" ? "running" : String(act.modelData.status || "failed")
+                        text: ({ running: I18n.tr("running"), awaiting_confirmation: I18n.tr("waits for you"), blocked: I18n.tr("blocked"),
+                                 rejected: I18n.tr("rejected"), timeout: I18n.tr("timed out") })[act.modelData.status] || act.modelData.status || I18n.tr("failed")
                         size: 13
                         color: act.modelData.status === "running" ? Theme.textDim : Theme.error
                     }
@@ -283,7 +284,7 @@ ColumnLayout {
             UiText {
                 x: 14
                 y: 9
-                text: code.blockData.lang || "code"
+                text: code.blockData.lang || I18n.tr("code")
                 small: true
                 muted: true
             }

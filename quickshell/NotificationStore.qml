@@ -106,7 +106,7 @@ Singleton {
         const seq = root._nextSeq++;
         const actions = _buildActions(notif);
         const defaultAction = _findDefaultAction(notif);
-        const appName = _cleanText(notif.appName || "System") || "System";
+        const appName = _cleanText(notif.appName || "") || I18n.tr("System");
         const summary = _cleanText(notif.summary || "");
         const body = _cleanText(notif.body || "");
         const urgency = notif.urgency;
@@ -176,7 +176,7 @@ Singleton {
             defaultAction: defaultAction,
             replyKey: replyKey,
             hasNativeInline: hasNativeInline,
-            inlinePlaceholder: (notif.inlineReplyPlaceholder || "Write a reply…"),
+            inlinePlaceholder: notif.inlineReplyPlaceholder || "",
             timeoutMs: timeoutMs,
         };
 

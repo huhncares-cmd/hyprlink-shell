@@ -31,7 +31,7 @@ Singleton {
     // First shortcut of an action as people say it, "" when it has none
     function keyText(action: string): string {
         const first = (root.keys[action] ?? [])[0];
-        return first ? Parts.keyLabel(first, false) : "";
+        return first ? Parts.keyLabel(first, false, I18n.tr) : "";
     }
 
     // Lua for the module; only the module's own names and JSON strings belong in here.
@@ -53,7 +53,7 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 const reply = text.trim();
-                root.problem = reply === "ok" ? "" : "Hyprland could not change this: " + reply.replace(/^error: /, "");
+                root.problem = reply === "ok" ? "" : I18n.tr("Hyprland could not change this: {reason}", { reason: reply.replace(/^error: /, "") });
                 look.restart();
             }
         }

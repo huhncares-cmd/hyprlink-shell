@@ -16,7 +16,7 @@ ColumnLayout {
     Component.onCompleted: if (QsWindow.window?.previews !== true) NotificationStore.markRead()
 
     Heading {
-        title: NotificationStore.dnd ? "Notifications are muted" : NotificationStore.history.length > 0 ? "Notifications" : "No notifications"
+        title: NotificationStore.dnd ? I18n.tr("Notifications are muted") : NotificationStore.history.length > 0 ? I18n.tr("Notifications") : I18n.tr("No notifications")
         IconButton {
             visible: NotificationStore.history.length > 0
             icon: "delete_sweep"
@@ -51,7 +51,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     Layout.leftMargin: 6
                     spacing: 8
-                    UiText { Layout.fillWidth: true; text: entry.modelData.appName || "System"; small: true; color: entry.dim }
+                    UiText { Layout.fillWidth: true; text: entry.modelData.appName || I18n.tr("System"); small: true; color: entry.dim }
                     UiText { text: entry.modelData.time || ""; small: true; color: entry.dim }
                     IconButton { icon: "close"; size: 26; onClicked: NotificationStore.removeHistoryItem(entry.modelData.seq) }
                 }

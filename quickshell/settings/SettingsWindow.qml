@@ -11,11 +11,11 @@ FloatingWindow {
     id: win
     readonly property bool previews: true     // menus in here are edited, they do nothing
     readonly property var pages: [
-        { id: "bar", name: "Bar", icon: "web_asset", source: barPage },
-        { id: "menus", name: "Menus", icon: "tune", source: menusPage },
-        { id: "shortcuts", name: "Shortcuts", icon: "keyboard", source: shortcutsPage },
-        { id: "screens", name: "Screens", icon: "monitor", source: screensPage },
-        { id: "features", name: "Features", icon: "apps", source: featuresPage }
+        { id: "bar", name: I18n.tr("Bar"), icon: "web_asset", source: barPage },
+        { id: "menus", name: I18n.tr("Menus"), icon: "tune", source: menusPage },
+        { id: "shortcuts", name: I18n.tr("Shortcuts"), icon: "keyboard", source: shortcutsPage },
+        { id: "screens", name: I18n.tr("Screens"), icon: "monitor", source: screensPage },
+        { id: "features", name: I18n.tr("Features"), icon: "apps", source: featuresPage }
     ]
     readonly property var page: pages.find(p => p.id === Theme.settingsPage) ?? pages[0]
 
@@ -48,7 +48,7 @@ FloatingWindow {
             width: 180
             spacing: 4
 
-            UiText { Layout.leftMargin: 14; Layout.topMargin: 8; Layout.bottomMargin: 14; text: "Settings"; title: true; size: 24 }
+            UiText { Layout.leftMargin: 14; Layout.topMargin: 8; Layout.bottomMargin: 14; text: I18n.tr("Settings"); title: true; size: 24 }
             Repeater {
                 model: win.pages
                 delegate: Rectangle {

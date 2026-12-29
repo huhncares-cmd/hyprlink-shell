@@ -69,7 +69,7 @@ Item {
             UiText {
                 visible: entry.empty
                 anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }
-                text: entry.modelData.name
+                text: I18n.tr(entry.modelData.name)
                 muted: true
                 opacity: entry.section && entry.section.chosen ? 1 : 0.4
             }

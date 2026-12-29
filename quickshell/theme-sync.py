@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Generates the shared colour palette (Quickshell, HyprLink, Hyprland borders, hyprlock, Ulauncher).
+"""Generates the shared colour palette (Quickshell, HyprLink, Hyprland borders, hyprlock, Kitty, GTK).
 
   theme-sync.py [default|dynamic|toggle] [wallpaper]
 'default' uses the shell's own colour, 'dynamic' takes the strongest colour of the wallpaper.
 All colours are Material 3 roles computed from that one colour (material.py).
+
+Kitty and GTK only follow if their config asks for it, with one line at the end:
+  ~/.config/kitty/kitty.conf                    include hyprlink-shell.conf
+  ~/.config/gtk-3.0/gtk.css and gtk-4.0/gtk.css @import url("hyprlink-shell.css");
 """
 import colorsys
 import json
@@ -23,8 +27,22 @@ WALLPAPER_PATH = qc.HOME / ".config" / "hypr" / "wallpaper"
 HYPRLOCK_COLORS_PATH = qc.HOME / ".config" / "hypr" / "hyprlock-colors.conf"
 HYPRLOCK_BG_CACHE = qc.HOME / ".cache" / "hyprlock-bg.jpg"
 HYPRLOCK_CLOCK_CACHE = qc.HOME / ".cache" / "hyprlock-clock.png"
-ULAUNCHER_THEME_DIR = qc.HOME / ".config" / "ulauncher" / "user-themes" / "Graphite-Dark"
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or qc.HOME / ".config")
 DEFAULT_PALETTE = qc.DEFAULT_PALETTE
+
+# GTK's names for its surfaces and the role each one takes. Text on them is onSurface.
+GTK_SURFACES = {
+    "window": "surface", "view": "surfaceContainerLow", "headerbar": "surface", "sidebar": "surfaceContainerLow", "secondary_sidebar": "surfaceContainerLow",
+    "card": "surfaceContainer", "dialog": "surfaceContainer", "popover": "surfaceContainerHigh", "thumbnail": "surfaceContainerHigh",
+}
+KITTY_COLOURS = {
+    "foreground": "onSurface", "background": "surface", "selection_foreground": "onPrimaryContainer", "selection_background": "primaryContainer",
+    "cursor": "primary", "cursor_text_color": "onPrimary", "url_color": "tertiary",
+    "active_border_color": "primary", "inactive_border_color": "outlineVariant",
+    "active_tab_foreground": "onPrimary", "active_tab_background": "primary", "inactive_tab_foreground": "onSurfaceVariant",
+    "inactive_tab_background": "surfaceContainerHigh", "tab_bar_background": "surface",
+    "color0": "surfaceContainerHigh", "color8": "outline", "color4": "primary", "color12": "primary", "color7": "onSurfaceVariant", "color15": "onSurface",
+}
 
 
 def hls_to_hex(h: float, l: float, s: float) -> str:
@@ -58,122 +76,6 @@ def extract_palette(img_path: Path) -> dict:
         return dict(DEFAULT_PALETTE)
 
     return qc.make_palette(hls_to_hex(avg_h, 0.70, avg_s), "dynamic")
-
-
-def write_ulauncher_theme(p: dict) -> None:
-    ULAUNCHER_THEME_DIR.mkdir(parents=True, exist_ok=True)
-    manifest = {
-        "manifest_version": "1",
-        "name": "Graphite-Dark",
-        "display_name": "HyprLink Shell",
-        "extend_theme": "dark",
-        "css_file": "theme.css",
-        "css_file_gtk_3.20+": "theme-gtk-3.20.css",
-        "matched_text_hl_colors": {
-            "when_selected": p["onPrimary"],
-            "when_not_selected": p["primary"],
-        },
-    }
-    qc.write_text(ULAUNCHER_THEME_DIR / "manifest.json", json.dumps(manifest, indent=2) + "\n")
-
-    css = f"""/* Ulauncher in the style of the shell, written by theme-sync.py */
-window,
-.window-frame,
-decoration {{
-    box-shadow: none;
-    background: transparent;
-    margin: 0;
-}}
-
-.app {{
-    background-color: {p['surface']};
-    border: none;
-    border-radius: 28px;
-    padding: 12px;
-    margin: -20px;
-    box-shadow: none;
-}}
-
-.input {{
-    color: {p['onSurface']};
-    background-color: {p['surfaceContainerHigh']};
-    border: none;
-    border-radius: 24px;
-    padding: 10px 20px;
-    margin: 2px 2px 8px 2px;
-    font-family: "Google Sans Flex", "Adwaita Sans";
-    font-size: 135%;
-    caret-color: {p['primary']};
-}}
-
-.input *:selected,
-.input *:focus,
-*:selected:focus {{
-    background-color: alpha({p['primary']}, 0.35);
-    color: {p['onSurface']};
-}}
-
-.item-box {{
-    border-radius: 20px;
-    padding: 7px 14px;
-    margin: 1px 2px;
-    border: none;
-}}
-
-.selected.item-box {{
-    background-color: {p['primary']};
-    border: none;
-}}
-
-.item-name {{
-    color: {p['onSurface']};
-    font-family: "Google Sans Flex", "Adwaita Sans";
-    font-size: 110%;
-    font-weight: 500;
-}}
-
-.item-text {{
-    color: {p['onSurfaceVariant']};
-    font-family: "Google Sans Flex", "Adwaita Sans";
-    font-size: 92%;
-}}
-
-.item-shortcut {{
-    color: {p['onSurfaceVariant']};
-    font-family: "Google Sans Flex", "Adwaita Sans";
-    font-size: 95%;
-    text-shadow: none;
-}}
-
-.selected.item-box .item-name,
-.selected.item-box .item-text,
-.selected.item-box .item-shortcut {{
-    color: {p['onPrimary']};
-    text-shadow: none;
-}}
-
-.prefs-btn {{
-    border-radius: 16px;
-    opacity: 0.65;
-}}
-
-.prefs-btn * {{
-    box-shadow: none;
-}}
-
-.prefs-btn:hover {{
-    background-color: {p['surfaceContainerHigh']};
-    opacity: 1.0;
-}}
-
-.no-window-shadow {{
-    margin: -20px;
-}}
-"""
-    qc.write_text(ULAUNCHER_THEME_DIR / "theme.css", css)
-    qc.write_text(ULAUNCHER_THEME_DIR / "theme-gtk-3.20.css",
-        f'@import url("theme.css");\n.input {{ caret-color: {p["primary"]}; }}\n.selected.item-box {{ border: none; }}\n'
-    )
 
 
 def _hex_rgba(hex_col: str, alpha: str = "ff") -> str:
@@ -257,7 +159,6 @@ def write_hyprlock_theme(p: dict, img_path: Path = WALLPAPER_PATH) -> None:
         f"$primary = {_hex_rgba(p['primary'])}\n"
         f"$primary_hex = ##{p['primary'].lstrip('#')}\n"
         f"$text = {_hex_rgba(p['onSurface'])}\n"
-        f"$text_dim_hex = ##{p['onSurfaceVariant'].lstrip('#')}\n"
         f"$field = {_hex_rgba(p['surfaceContainerHigh'])}\n"
         f"$error = {_hex_rgba(p['error'])}\n"
         f"$hours = {_hex_rgba(p['onPrimary' if shapes else 'primary'])}\n"
@@ -283,6 +184,43 @@ def apply_hyprland_borders(p: dict) -> None:
     )
 
 
+def kitty_colours(p: dict) -> str:
+    """Surfaces and accent. Red, green and the others keep their meaning and stay those of the theme."""
+    return "".join(f"{name} {p[role]}\n" for name, role in KITTY_COLOURS.items())
+
+
+def gtk_colours(p: dict) -> str:
+    """For libadwaita, which reads these names, and for GTK 3 with the theme adw-gtk3."""
+    named = {f"{name}_bg_color": p[role] for name, role in GTK_SURFACES.items()}
+    named |= {f"{name}_fg_color": p["onSurface"] for name in GTK_SURFACES}
+    named |= {f"{name}_backdrop_color": p[GTK_SURFACES[name]] for name in ("headerbar", "sidebar", "secondary_sidebar")}
+    named |= {"accent_bg_color": p["primary"], "accent_fg_color": p["onPrimary"], "accent_color": p["primary"]}
+    for name in ("destructive", "error"):
+        named |= {f"{name}_bg_color": p["errorContainer"], f"{name}_fg_color": p["onErrorContainer"], f"{name}_color": p["error"]}
+    return "".join(f"@define-color {name} {colour};\n" for name, colour in named.items())
+
+
+def write_app_colours(p: dict) -> None:
+    head = "Written by quickshell/theme-sync.py, do not edit by hand"
+    for config, line, text in (
+        (CONFIG_DIR / "kitty" / "kitty.conf", "include hyprlink-shell.conf", f"# {head}\n{kitty_colours(p)}"),
+        (CONFIG_DIR / "gtk-3.0" / "gtk.css", '@import url("hyprlink-shell.css");', f"/* {head} */\n{gtk_colours(p)}"),
+        (CONFIG_DIR / "gtk-4.0" / "gtk.css", '@import url("hyprlink-shell.css");', f"/* {head} */\n{gtk_colours(p)}"),
+    ):
+        try:
+            if line not in map(str.strip, config.read_text(encoding="utf-8").splitlines()):
+                continue
+            target = config.with_name("hyprlink-shell" + config.suffix)
+            if target.is_file() and target.read_text(encoding="utf-8") == text:
+                continue
+            qc.write_text(target, text)
+        except (OSError, ValueError) as exc:
+            print(f"theme-sync: colours for {config} not written: {exc}", file=sys.stderr)
+            continue
+        if config.name == "kitty.conf":  # open windows read their config again; GTK apps do it when they start
+            subprocess.run(["pkill", "-USR1", "-x", "kitty"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
 def main() -> None:
     # Mode can be passed as 'default', 'dynamic', or 'toggle'
     current_mode = (qc.read_json(qc.PALETTE_PATH, {}) or {}).get("mode", "default")
@@ -300,9 +238,9 @@ def main() -> None:
 
     qc.write_text(qc.PALETTE_PATH, json.dumps(palette, indent=2) + "\n")
 
-    write_ulauncher_theme(palette)
     write_hyprlock_theme(palette, img_path)
     apply_hyprland_borders(palette)
+    write_app_colours(palette)
 
 
 if __name__ == "__main__":

@@ -469,7 +469,7 @@ def save_snapshot(name: str, scope: str = "current", overwrite_id: str = "") -> 
     scope = "all" if scope == "all" else "current"
     ws_id, wins = capture_windows(scope)
     if not wins:
-        return {**list_payload("No windows found to save"), "ok": False, "error": "No open windows on this workspace."}
+        return {**list_payload(), "ok": False, "error": qc.tr("There are no open windows here.")}
 
     snaps = load_snapshots()
     clean_name = (name or "").strip()[:48]
@@ -477,7 +477,7 @@ def save_snapshot(name: str, scope: str = "current", overwrite_id: str = "") -> 
         old = next((s for s in snaps if s["id"] == overwrite_id), None)
         clean_name = str(old["name"]) if old else ""
     if not clean_name:
-        clean_name = f"Workspace {ws_id}" if scope == "current" else "All Workspaces"
+        clean_name = qc.tr("Workspace {id}", id=ws_id) if scope == "current" else qc.tr("All workspaces")
 
     existing = next((s for s in snaps if (overwrite_id and s["id"] == overwrite_id) or s["name"].lower() == clean_name.lower()), None)
     snap_id = existing["id"] if existing else secrets.token_hex(4)
@@ -495,9 +495,9 @@ def save_snapshot(name: str, scope: str = "current", overwrite_id: str = "") -> 
     }
     snaps = [entry] + [s for s in snaps if s["id"] != snap_id]
     save_snapshots(snaps)
-    noun = "window" if len(wins) == 1 else "windows"
-    qc.notify("Workspace saved", f'"{clean_name}" ({len(wins)} {noun})')
-    return list_payload(f'Saved "{clean_name}" ({len(wins)} {noun})')
+    windows = qc.tr("1 window") if len(wins) == 1 else qc.tr("{n} windows", n=len(wins))
+    qc.notify(qc.tr("Workspace saved"), f"{clean_name}, {windows}")
+    return list_payload(qc.tr("Saved {name}, {windows}", name=clean_name, windows=windows))
 
 
 def delete_snapshot(snap_id: str) -> dict:
@@ -505,8 +505,7 @@ def delete_snapshot(snap_id: str) -> dict:
     target = next((s for s in snaps if s["id"] == snap_id), None)
     snaps = [s for s in snaps if s["id"] != snap_id]
     save_snapshots(snaps)
-    msg = f'Deleted "{target["name"]}"' if target else "Deleted"
-    return list_payload(msg)
+    return list_payload(qc.tr("Deleted {name}", name=target["name"]) if target else "")
 
 
 # ---------------------------------------------------------------------------
@@ -637,14 +636,13 @@ def _restore_worker(snap_id: str, target_ws_arg: int) -> None:
             qc.hypr_dispatch(f'hl.dsp.focus({{ window = "address:{addr}" }})')
             qc.hypr_dispatch('hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set" })')
 
-    noun = "window" if len(planned) == 1 else "windows"
-    qc.notify("Workspace restored", f'"{snap["name"]}" ({len(planned)} {noun})')
+    qc.notify(qc.tr("Workspace opened"), snap["name"])
 
 
 def restore_snapshot(snap_id: str, target_ws: int = 0) -> dict:
     snap = next((s for s in load_snapshots() if s["id"] == snap_id), None)
     if not snap:
-        return {**list_payload(), "ok": False, "error": "Workspace not found"}
+        return {**list_payload(), "ok": False, "error": qc.tr("This layout no longer exists.")}
     subprocess.Popen(
         ["python3", str(Path(__file__).resolve()), "--restore-worker", snap_id, str(int(target_ws))],
         env=qc.wayland_env(),
@@ -653,7 +651,7 @@ def restore_snapshot(snap_id: str, target_ws: int = 0) -> dict:
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
-    return list_payload(f'Restoring "{snap["name"]}"…')
+    return list_payload(qc.tr("Opening {name}…", name=snap["name"]))
 
 
 def main() -> None:

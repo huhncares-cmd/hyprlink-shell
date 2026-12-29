@@ -42,8 +42,8 @@ ColumnLayout {
                 icon: modelData.connected ? "bluetooth_connected" : "bluetooth"
                 iconColor: selected ? Theme.textOnPrimary : modelData.paired ? Theme.primary : Theme.textDim
                 title: modelData.name || modelData.deviceName
-                subtitle: (modelData.connected ? "Connected" : modelData.paired ? "Paired" : "")
-                    + (modelData.batteryAvailable && modelData.battery > 0 ? ", " + Math.round(modelData.battery * 100) + "% battery" : "")
+                subtitle: (modelData.connected ? I18n.tr("Connected") : modelData.paired ? I18n.tr("Paired") : "")
+                    + (modelData.batteryAvailable && modelData.battery > 0 ? ", " + I18n.tr("{percent} battery", { percent: I18n.percent(Math.round(modelData.battery * 100)) }) : "")
                 selected: modelData.connected
                 onClicked: {
                     if (modelData.connected) {
@@ -62,7 +62,7 @@ ColumnLayout {
     UiText {
         Layout.leftMargin: 8
         visible: !root.adapter || !root.adapter.enabled
-        text: "Bluetooth is turned off"
+        text: I18n.tr("Bluetooth is turned off")
         muted: true
     }
 }

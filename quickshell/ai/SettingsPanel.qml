@@ -28,7 +28,7 @@ ColumnLayout {
     }
     Component.onCompleted: editProviderChanged()
 
-    Heading { title: "Provider" }
+    Heading { title: I18n.tr("Provider") }
 
     Group {
         Repeater {
@@ -36,7 +36,7 @@ ColumnLayout {
             delegate: ListItem {
                 required property string modelData
                 title: panel.sidebar.providerLabel(modelData)
-                subtitle: ({ openai_oauth: "With your ChatGPT account", openai_api: "API key", gemini_api: "API key", custom: "Any server that speaks the OpenAI API, also local ones" })[modelData]
+                subtitle: ({ openai_oauth: I18n.tr("With your ChatGPT account"), openai_api: I18n.tr("API key"), gemini_api: I18n.tr("API key"), custom: I18n.tr("Any server that speaks the OpenAI API, also local ones") })[modelData]
                 selected: panel.editProvider === modelData
                 onClicked: panel.editProvider = modelData
             }
@@ -51,11 +51,11 @@ ColumnLayout {
                 spacing: 8
                 UiText {
                     Layout.fillWidth: true
-                    text: panel.sidebar.oauth.connected ? panel.sidebar.oauth.email + (panel.sidebar.oauth.plan ? " (" + panel.sidebar.oauth.plan + ")" : "") : "Not signed in"
+                    text: panel.sidebar.oauth.connected ? panel.sidebar.oauth.email + (panel.sidebar.oauth.plan ? " (" + panel.sidebar.oauth.plan + ")" : "") : I18n.tr("Not signed in")
                     muted: !panel.sidebar.oauth.connected
                 }
                 Button {
-                    text: panel.sidebar.oauthBusy ? "Waiting for the browser" : (panel.sidebar.oauth.connected ? "Switch account" : "Sign in")
+                    text: panel.sidebar.oauthBusy ? I18n.tr("Waiting for the browser") : (panel.sidebar.oauth.connected ? I18n.tr("Switch account") : I18n.tr("Sign in"))
                     busy: panel.sidebar.oauthBusy
                     onClicked: panel.sidebar.oauthLogin()
                 }
@@ -72,17 +72,17 @@ ColumnLayout {
                 id: urlField
                 Layout.fillWidth: true
                 visible: panel.editProvider === "custom"
-                placeholder: "Address, e.g. http://127.0.0.1:11434/v1"
+                placeholder: I18n.tr("Address, e.g. http://127.0.0.1:11434/v1")
                 mono: true
             }
             TextField {
                 id: modelField
                 Layout.fillWidth: true
-                placeholder: "Model ID"
+                placeholder: I18n.tr("Model ID")
                 mono: true
                 onAccepted: panel.save()
             }
-            Button { Layout.fillWidth: true; implicitHeight: 42; text: "Save"; primary: true; onClicked: panel.save() }
+            Button { Layout.fillWidth: true; implicitHeight: 42; text: I18n.tr("Save"); primary: true; onClicked: panel.save() }
         }
     }
 }

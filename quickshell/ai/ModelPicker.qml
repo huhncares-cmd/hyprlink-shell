@@ -12,7 +12,7 @@ ColumnLayout {
     spacing: 6
 
     Heading {
-        title: "Models from " + picker.sidebar.providerLabel(picker.sidebar.provider)
+        title: I18n.tr("Models from {provider}", { provider: picker.sidebar.providerLabel(picker.sidebar.provider) })
         IconButton {
             icon: picker.sidebar.modelsBusy ? "hourglass_empty" : "refresh"
             onClicked: picker.sidebar.refreshModels()

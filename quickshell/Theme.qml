@@ -8,7 +8,8 @@ Singleton {
     id: root
 
     // ---- popups & sidebar -------------------------------------------------
-    property string activePopup: ""   // wifi, bluetooth, audio, power, wallpaper, calendar, clipboard, workspaces, displays, more
+    // wifi, bluetooth, audio, power, wallpaper, calendar, clipboard, workspaces, displays, more at the bar; launcher, emoji, session
+    property string activePopup: ""
     property var activeScreen: null
     property bool aiSidebarOpen: false
     property var aiSidebarScreen: null
@@ -16,6 +17,8 @@ Singleton {
     property int cachedBrightness: -1
     property var cachedWorkspaces: ({})
     property bool workspacesFocusSave: false
+    property var emojiSpot: null            // where on the screen the emoji picker opens, null = in the middle
+    property string sessionChoice: ""
     property bool settingsOpen: false
     property bool settingsFocused: false
     property var settingsScreen: null

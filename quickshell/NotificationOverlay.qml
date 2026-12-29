@@ -111,7 +111,7 @@ PanelWindow {
                         }
                         UiText {
                             Layout.fillWidth: true
-                            text: (card.modelData.appName || "Notification") + (card.modelData.time ? ", " + card.modelData.time : "")
+                            text: (card.modelData.appName || I18n.tr("Notification")) + (card.modelData.time ? ", " + card.modelData.time : "")
                             size: 13
                             color: card.dim
                         }
@@ -183,7 +183,7 @@ PanelWindow {
                         TextField {
                             id: replyField
                             Layout.fillWidth: true
-                            placeholder: card.modelData.inlinePlaceholder || "Write a reply"
+                            placeholder: card.modelData.inlinePlaceholder || I18n.tr("Write a reply")
                             onAccepted: card.sendReply()
                             onCancelled: {
                                 text = "";

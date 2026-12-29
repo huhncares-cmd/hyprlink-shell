@@ -29,7 +29,7 @@ GridLayout {
     function timeLabel(seconds: real): string {
         if (!seconds || seconds <= 0) return "";
         const h = Math.floor(seconds / 3600), m = Math.round((seconds % 3600) / 60);
-        return h > 0 ? h + " h " + m + " min" : m + " min";
+        return h > 0 ? I18n.tr("{h} h {m} min", { h: h, m: m }) : I18n.tr("{n} min", { n: m });
     }
 
     Component.onCompleted: {
@@ -40,12 +40,12 @@ GridLayout {
     readonly property var devices: phone.devices ?? []
 
     function ago(ts: real): string {
-        if (!ts) return "never used";
+        if (!ts) return I18n.tr("never used");
         const d = Date.now() / 1000 - ts;
-        if (d < 120) return "just now";
-        if (d < 3600) return Math.floor(d / 60) + " min ago";
-        if (d < 86400) return Math.floor(d / 3600) + " h ago";
-        return Math.floor(d / 86400) + " d ago";
+        if (d < 120) return I18n.tr("just now");
+        if (d < 3600) return I18n.tr("{n} min ago", { n: Math.floor(d / 60) });
+        if (d < 86400) return I18n.tr("{n} h ago", { n: Math.floor(d / 3600) });
+        return I18n.tr("{n} d ago", { n: Math.floor(d / 86400) });
     }
 
     Timer {  // pairing requests arrive while the menu is open
@@ -156,7 +156,7 @@ GridLayout {
             spacing: 12
 
             UiText {
-                text: batteryRow.percent >= 0 ? batteryRow.percent + "%" : "AC power"
+                text: batteryRow.percent >= 0 ? I18n.percent(batteryRow.percent) : I18n.tr("AC power")
                 title: true
                 size: 28
                 color: batteryRow.percent >= 0 && batteryRow.percent <= 20 && !batteryRow.charging ? Theme.error : Theme.text
@@ -169,11 +169,11 @@ GridLayout {
                     if (!b || !b.isPresent) return "";
                     if (b.state === UPowerDeviceState.Charging) {
                         const full = root.timeLabel(b.timeToFull);
-                        return full ? "Full in " + full : "Charging";
+                        return full ? I18n.tr("Full in {time}", { time: full }) : I18n.tr("Charging");
                     }
-                    if (b.state === UPowerDeviceState.FullyCharged) return "Fully charged";
+                    if (b.state === UPowerDeviceState.FullyCharged) return I18n.tr("Fully charged");
                     const t = root.timeLabel(b.timeToEmpty);
-                    return t ? t + " left" : "On battery";
+                    return t ? I18n.tr("{time} left", { time: t }) : I18n.tr("On battery");
                 }
             }
             Icon { icon: batteryRow.charging || batteryRow.percent < 0 ? "power" : Theme.batteryIcon(batteryRow.percent, false); size: 24 }
@@ -181,9 +181,9 @@ GridLayout {
 
         Segmented {
             options: [
-                { label: "Saver", value: PowerProfile.PowerSaver },
-                { label: "Balanced", value: PowerProfile.Balanced },
-                { label: "Performance", value: PowerProfile.Performance }
+                { label: I18n.tr("Saver"), value: PowerProfile.PowerSaver },
+                { label: I18n.tr("Balanced"), value: PowerProfile.Balanced },
+                { label: I18n.tr("Performance"), value: PowerProfile.Performance }
             ]
             current: PowerProfiles.profile
             onPicked: (v) => PowerProfiles.profile = v
@@ -199,7 +199,7 @@ GridLayout {
             Layout.fillWidth: true
             visible: root.brightness >= 0
             icon: "light_mode"
-            label: root.brightness + "%"
+            label: I18n.percent(root.brightness)
             value: root.brightness / 100
             onMoved: (v) => {
                 root.brightness = Math.max(1, Math.round(v * 100));
@@ -218,24 +218,16 @@ GridLayout {
             Layout.fillWidth: true
             spacing: 4
             Repeater {
-                model: [
-                    { id: "lock", label: "Lock", icon: "lock", cmd: ["hyprlock"] },
-                    { id: "logout", label: "Log out", icon: "logout", cmd: ["wlogout", "--protocol", "layer-shell"] },
-                    { id: "sleep", label: "Sleep", icon: "bedtime", cmd: ["systemctl", "suspend"] },
-                    { id: "reboot", label: "Reboot", icon: "restart_alt", cmd: ["systemctl", "reboot"], danger: true },
-                    { id: "poweroff", label: "Power off", icon: "power_settings_new", cmd: ["systemctl", "poweroff"], danger: true }
-                ]
+                model: Session.actions
                 delegate: ActionTile {
                     required property var modelData
-                    label: modelData.label
+                    label: I18n.tr(modelData.name)
                     icon: modelData.icon
-                    danger: modelData.danger === true
+                    danger: modelData.id === "reboot" || modelData.id === "poweroff"
                     menu: "power"
                     part: modelData.id
-                    onClicked: {
-                        Theme.closePopup();
-                        Quickshell.execDetached(modelData.cmd);
-                    }
+                    // Logging out closes every window, so it asks
+                    onClicked: modelData.id === "logout" ? Session.ask("logout", Theme.activeScreen) : Session.run(modelData.id)
                 }
             }
         }
@@ -247,15 +239,15 @@ GridLayout {
         name: "phone"
 
         Heading {
-            title: root.phone.name || "Phone"
+            title: root.phone.name || I18n.tr("Phone")
             UiText {
                 visible: text !== ""
                 text: {
-                    if (root.phone.bridge === undefined) return "Loading…";
+                    if (root.phone.bridge === undefined) return I18n.tr("Loading…");
                     if (!root.link.running) return "";
-                    if (root.devices.length === 0) return root.phone.adb_connected === true ? "ADB only" : "";
-                    if (!root.phone.connected) return "Not connected";
-                    return (root.phone.battery ?? -1) >= 0 ? root.phone.battery + "%" + (root.phone.charging ? ", charging" : "") : "Connected";
+                    if (root.devices.length === 0) return root.phone.adb_connected === true ? I18n.tr("ADB only") : "";
+                    if (!root.phone.connected) return I18n.tr("Not connected");
+                    return (root.phone.battery ?? -1) >= 0 ? (root.phone.charging ? I18n.tr("{percent}, charging", { percent: I18n.percent(root.phone.battery) }) : I18n.percent(root.phone.battery)) : I18n.tr("Connected");
                 }
                 strong: !!root.phone.connected
                 muted: !root.phone.connected
@@ -280,7 +272,7 @@ GridLayout {
                 last: true
                 base: Theme.primaryContainer
                 spacing: 6
-                UiText { Layout.fillWidth: true; text: req.modelData.name + " wants to pair"; strong: true; color: Theme.textOnPrimaryContainer }
+                UiText { Layout.fillWidth: true; text: I18n.tr("{name} wants to pair", { name: req.modelData.name }); strong: true; color: Theme.textOnPrimaryContainer }
                 UiText {
                     text: req.modelData.code
                     title: true
@@ -290,7 +282,7 @@ GridLayout {
                 }
                 UiText {
                     Layout.fillWidth: true
-                    text: "Approve only if the app shows the same code."
+                    text: I18n.tr("Approve only if the app shows the same code.")
                     color: Theme.textOnPrimaryContainer
                     wrapMode: Text.WordWrap
                 }
@@ -298,8 +290,8 @@ GridLayout {
                     Layout.fillWidth: true
                     Layout.topMargin: 4
                     spacing: 6
-                    Button { Layout.fillWidth: true; text: "Deny"; base: Theme.surface; ink: Theme.text; onClicked: pairCmd.exec(Theme.bridge(["--pair-deny", req.modelData.id])) }
-                    Button { Layout.fillWidth: true; text: "Approve"; primary: true; onClicked: pairCmd.exec(Theme.bridge(["--pair-approve", req.modelData.id])) }
+                    Button { Layout.fillWidth: true; text: I18n.tr("Deny"); base: Theme.surface; ink: Theme.text; onClicked: pairCmd.exec(Theme.bridge(["--pair-deny", req.modelData.id])) }
+                    Button { Layout.fillWidth: true; text: I18n.tr("Approve"); primary: true; onClicked: pairCmd.exec(Theme.bridge(["--pair-approve", req.modelData.id])) }
                 }
             }
         }
@@ -308,16 +300,16 @@ GridLayout {
             visible: QsWindow.window?.previews === true || root.devices.length > 0 || root.phone.adb_connected === true
             Layout.fillWidth: true
             spacing: 4
-            ActionTile { menu: "power"; part: "phone_file"; available: root.devices.length > 0; label: "Send file"; icon: "upload_file"; onClicked: pairCmd.exec(Theme.bridge(["--phone-share-file"])) }
-            ActionTile { menu: "power"; part: "phone_clipboard"; available: root.devices.length > 0; label: "Clipboard"; icon: "content_paste_go"; onClicked: pairCmd.exec(Theme.bridge(["--phone-send-clipboard"])) }
-            ActionTile { menu: "power"; part: "phone_screen"; label: "Screen"; icon: "mobile_screen_share"; onClicked: pairCmd.exec(Theme.bridge(["--phone-scrcpy"])) }
-            ActionTile { menu: "power"; part: "phone_ring"; available: root.devices.length > 0; label: "Ring"; icon: "notifications_active"; onClicked: pairCmd.exec(Theme.bridge(["--phone-ping"])) }
+            ActionTile { menu: "power"; part: "phone_file"; available: root.devices.length > 0; label: I18n.tr("Send file"); icon: "upload_file"; onClicked: pairCmd.exec(Theme.bridge(["--phone-share-file"])) }
+            ActionTile { menu: "power"; part: "phone_clipboard"; available: root.devices.length > 0; label: I18n.tr("Clipboard"); icon: "content_paste_go"; onClicked: pairCmd.exec(Theme.bridge(["--phone-send-clipboard"])) }
+            ActionTile { menu: "power"; part: "phone_screen"; label: I18n.tr("Screen"); icon: "mobile_screen_share"; onClicked: pairCmd.exec(Theme.bridge(["--phone-scrcpy"])) }
+            ActionTile { menu: "power"; part: "phone_ring"; available: root.devices.length > 0; label: I18n.tr("Ring"); icon: "notifications_active"; onClicked: pairCmd.exec(Theme.bridge(["--phone-ping"])) }
         }
         Button {
             Layout.fillWidth: true
             visible: root.phone.bridge !== undefined && root.devices.length === 0 && root.pairRequests.length === 0
             implicitHeight: 46
-            text: "Pair a phone"
+            text: I18n.tr("Pair a phone")
             icon: "qr_code"
             primary: true
             onClicked: {
@@ -328,8 +320,8 @@ GridLayout {
 
         Group {
             ListItem {
-                title: "Phone connection"
-                subtitle: root.linkExposed ? "Reachable from every network" : root.phone.bridge !== undefined && !root.link.running ? "Off" : ""
+                title: I18n.tr("Phone connection")
+                subtitle: root.linkExposed ? I18n.tr("Reachable from every network") : root.phone.bridge !== undefined && !root.link.running ? I18n.tr("Off") : ""
                 interactive: false
                 Toggle {
                     checked: !!root.link.running
@@ -338,11 +330,11 @@ GridLayout {
             }
             ListItem {
                 visible: root.phone.uinput_ready === false
-                title: "Mouse and keyboard are blocked"
-                subtitle: "HyprLink may not use /dev/uinput yet"
+                title: I18n.tr("Mouse and keyboard are blocked")
+                subtitle: I18n.tr("HyprLink may not use /dev/uinput yet")
                 interactive: false
                 base: Theme.tertiaryContainer
-                Button { text: "Allow"; primary: true; onClicked: pairCmd.exec(Theme.bridge(["--setup-uinput"])) }
+                Button { text: I18n.tr("Allow"); primary: true; onClicked: pairCmd.exec(Theme.bridge(["--setup-uinput"])) }
             }
             Repeater {
                 model: root.devices
@@ -351,7 +343,7 @@ GridLayout {
                     required property var modelData
                     interactive: false
                     title: modelData.name
-                    subtitle: "Paired, used " + root.ago(modelData.last_used)
+                    subtitle: I18n.tr("Paired, used {when}", { when: root.ago(modelData.last_used) })
                     IconButton {
                         icon: "delete_outline"
                         danger: true
@@ -362,7 +354,7 @@ GridLayout {
             ListItem {
                 visible: !!root.link.running
                 title: (root.link.base_url ?? "").replace(/^https?:\/\//, "")
-                subtitle: "Certificate " + (root.link.cert_sha256 ?? "").substring(0, 23)
+                subtitle: I18n.tr("Certificate {code}", { code: (root.link.cert_sha256 ?? "").substring(0, 23) })
                 interactive: false
             }
         }
@@ -374,13 +366,13 @@ GridLayout {
                 spacing: 8
                 RowLayout {
                     Layout.fillWidth: true
-                    UiText { Layout.fillWidth: true; text: "Pair wireless debugging"; title: true; size: 15 }
+                    UiText { Layout.fillWidth: true; text: I18n.tr("Pair wireless debugging"); title: true; size: 15 }
                     IconButton { icon: adbDiscoverCmd.running ? "hourglass_empty" : "refresh"; size: 32; onClicked: adbDiscoverCmd.exec(Theme.bridge(["--adb-pair-services"])) }
                     IconButton { icon: "close"; size: 32; onClicked: root.showAdbPair = false }
                 }
                 UiText {
                     Layout.fillWidth: true
-                    text: "On the phone: Developer options, Wireless debugging, Pair with code. Or connect it once by USB."
+                    text: I18n.tr("On the phone: Developer options, Wireless debugging, Pair with code. Or connect it once by USB.")
                     muted: true
                     wrapMode: Text.WordWrap
                     elide: Text.ElideNone
@@ -403,11 +395,11 @@ GridLayout {
                     Layout.fillWidth: true
                     spacing: 6
                     TextField { id: adbAddrField; Layout.fillWidth: true; placeholder: "IP:Port"; mono: true }
-                    TextField { id: adbCodeField; Layout.preferredWidth: 104; placeholder: "Code"; mono: true }
+                    TextField { id: adbCodeField; Layout.preferredWidth: 104; placeholder: I18n.tr("Code"); mono: true }
                 }
                 Button {
                     Layout.fillWidth: true
-                    text: "Pair"
+                    text: I18n.tr("Pair")
                     primary: true
                     enabled: adbAddrField.text.trim().length > 0 && adbCodeField.text.trim().length >= 6
                     onClicked: pairCmd.exec(Theme.bridge(["--adb-pair", adbAddrField.text.trim(), adbCodeField.text.trim()]))
@@ -433,7 +425,7 @@ GridLayout {
         name: "background"
 
         Heading {
-            title: root.bgApps.length > 0 ? "Running in the background" : "Nothing runs in the background"
+            title: root.bgApps.length > 0 ? I18n.tr("Running in the background") : I18n.tr("Nothing runs in the background")
             IconButton {
                 icon: "refresh"
                 size: 32
@@ -456,7 +448,7 @@ GridLayout {
                     UiText { visible: bgItem.modelData.rss_mb > 0; text: Math.round(bgItem.modelData.rss_mb) + " MB"; muted: true }
                     Button {
                         visible: bgItem.stubborn
-                        text: "Force quit"
+                        text: I18n.tr("Force quit")
                         danger: true
                         implicitHeight: 32
                         onClicked: {

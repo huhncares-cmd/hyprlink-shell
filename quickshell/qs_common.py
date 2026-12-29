@@ -7,8 +7,10 @@ Secrets and persistent state live outside the dotfiles repository:
 
 from __future__ import annotations
 
+import functools
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -21,6 +23,8 @@ DATA_DIR = HOME / ".local" / "share" / "quickshell-ai"
 RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "quickshell-ai"
 
 PALETTE_PATH = SCRIPT_DIR / "palette.json"
+SETTINGS_PATH = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "hyprlink-shell" / "settings.json"
+LANGUAGES = ("en", "de")
 
 # Colour the shell uses without a wallpaper theme.
 DEFAULT_SEED = "#8686df"
@@ -33,7 +37,7 @@ def make_palette(seed: str = DEFAULT_SEED, mode: str = "default") -> dict[str, s
         "mode": mode,
         "seed": seed,
         **roles,
-        # Read by the terminal page, Ulauncher, Hyprland, hyprlock and HyprLink before 3.0
+        # Read by the terminal page, Hyprland, hyprlock and HyprLink before 3.0
         "bgBase": roles["surface"],
         "bgSurface": roles["surfaceContainer"],
         "bgElevated": roles["surfaceContainerHigh"],
@@ -98,6 +102,33 @@ def _atomic_write(path: Path, write_fn, mode: int) -> None:
         except OSError:
             pass
         raise
+
+
+# ---------------------------------------------------------------------------
+# Language: the same texts and the same rules as I18n.qml and settings.js
+# ---------------------------------------------------------------------------
+def system_language() -> str:
+    raw = next((v for name in ("LC_ALL", "LC_MESSAGES", "LANG") if (v := os.environ.get(name, ""))), "")
+    wishes = [] if not raw or re.match(r"(C|POSIX)\b", raw) else os.environ.get("LANGUAGE", "").split(":")
+    known = (re.split(r"[-_.@]", wish.strip())[0].lower() for wish in [*wishes, raw])
+    return next((code for code in known if code in LANGUAGES), "en")
+
+
+def language() -> str:
+    settings = read_json(SETTINGS_PATH, {})
+    chosen = settings.get("language") if isinstance(settings, dict) else None
+    return chosen if chosen in LANGUAGES else system_language()
+
+
+@functools.lru_cache(maxsize=None)
+def _texts(lang: str) -> dict[str, str]:
+    return (read_json(SCRIPT_DIR / "locale" / f"{lang}.json", {}) or {}) if lang != "en" else {}
+
+
+def tr(text: str, **values: object) -> str:
+    """`text` in the language of the shell, with {name} replaced from `values`."""
+    out = _texts(language()).get(text, text)
+    return re.sub(r"\{(\w+)\}", lambda m: str(values.get(m[1], m[0])), out) if values else out
 
 
 def write_json(path: Path, data, indent: int | None = None) -> None:

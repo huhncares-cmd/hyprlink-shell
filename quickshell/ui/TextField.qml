@@ -13,6 +13,7 @@ Rectangle {
     signal edited(string text)
     signal cancelled()          // Escape
     signal focusLost()
+    signal keyPressed(var event)    // before the field itself uses it
 
     implicitHeight: 42
     implicitWidth: 160
@@ -41,6 +42,7 @@ Rectangle {
         onTextEdited: field.edited(text)
         onActiveFocusChanged: if (!activeFocus) field.focusLost()
         Keys.onEscapePressed: field.cancelled()
+        Keys.onPressed: (e) => field.keyPressed(e)
 
         UiText {
             anchors.fill: parent

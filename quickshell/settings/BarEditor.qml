@@ -20,11 +20,11 @@ Item {
 
     Repeater {
         model: [
-            { name: "Left", hint: "" },
-            { name: "Center", hint: "" },
-            { name: "Right", hint: "" },
-            { name: "More", hint: Parts.inBar(editor.shown.bar).includes("more") ? "" : "Add More to the bar to open these" },
-            { name: "Off", hint: editor.shown.off.includes("settings") ? "Their shortcuts are off as well, only Settings keeps its own" : "Their shortcuts are off as well" }
+            { name: I18n.tr("Left"), hint: "" },
+            { name: I18n.tr("Center"), hint: "" },
+            { name: I18n.tr("Right"), hint: "" },
+            { name: I18n.tr("More"), hint: Parts.inBar(editor.shown.bar).includes("more") ? "" : I18n.tr("Add More to the bar to open these") },
+            { name: I18n.tr("Off"), hint: editor.shown.off.includes("settings") ? I18n.tr("Their shortcuts are off as well, only Settings keeps its own") : I18n.tr("Their shortcuts are off as well") }
         ]
         delegate: Rectangle {
             id: lane
@@ -92,7 +92,7 @@ Item {
                 anchors.centerIn: parent
                 spacing: 6
                 Icon { icon: chip.modelData.icon; size: 18; color: chip.isHeld || chip.isSelected ? chip.ink : Theme.textDim; anchors.verticalCenter: parent.verticalCenter }
-                UiText { text: chip.modelData.name; size: 13; strong: true; color: chip.ink; anchors.verticalCenter: parent.verticalCenter }
+                UiText { text: I18n.tr(chip.modelData.name); size: 13; strong: true; color: chip.ink; anchors.verticalCenter: parent.verticalCenter }
             }
         }
     }

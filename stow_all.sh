@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Symlink all dotfile packages (or only the packages passed as arguments) into ~/.config/<pkg>.
+# The package "home" goes straight into ~.
 # Example:
 #   ./stow_all.sh                    # stow every package
 #   ./stow_all.sh quickshell hyprlink # stow only the Quickshell bar + HyprLink config
@@ -52,20 +53,26 @@ else
     for dir in */; do
         pkg="${dir%/}"
         [[ "$pkg" == .* ]] && continue
-        # Non-config directories (package lists, README assets, test suite, and repo scripts)
-        [[ "$pkg" == packages || "$pkg" == assets || "$pkg" == tests || "$pkg" == scripts ]] && continue
+        # Non-config directories (package lists, README assets, test suite, repo scripts and files for /etc)
+        [[ "$pkg" == packages || "$pkg" == assets || "$pkg" == tests || "$pkg" == scripts || "$pkg" == system ]] && continue
         PACKAGES+=("$pkg")
     done
 fi
 
 for pkg in "${PACKAGES[@]}"; do
     target="$CONFIG_DEST/$pkg"
+    [[ "$pkg" == home ]] && target="$HOME"
+    ignore=(--ignore="__pycache__")
+    # HyprLink replaces its config when it saves, so after the first start this is a file of its own
+    if [[ "$pkg" == hyprlink && -f "$target/config.json" && ! -L "$target/config.json" ]]; then
+        ignore+=(--ignore='^config\.json')
+    fi
     mkdir -p "$target"
     echo "Stowing $pkg -> $target"
-    stow --restow --no-folding --ignore="__pycache__" --dir="$DOTFILES_DIR" --target="$target" "$pkg"
+    stow --restow --no-folding "${ignore[@]}" --dir="$DOTFILES_DIR" --target="$target" "$pkg"
 done
 
-# hyprlock and Ulauncher find the shell's fonts through fontconfig, app launchers its settings
+# hyprlock finds the shell's fonts through fontconfig, app launchers its settings
 if [[ " ${PACKAGES[*]} " == *" quickshell "* ]]; then
     APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
     mkdir -p "$APPS"

@@ -56,7 +56,7 @@ Everything takes its colours from the wallpaper: one seed colour, from which bar
 
 | Module | Features |
 |---|---|
-| **`quickshell/`** | Bar on every screen with parts you can move, Settings window (`Super + I`), center Calendar + embedded Notifications, interactive Media Player popup, Audio, Bluetooth, Wi-Fi, Clipboard history, Wallpaper + dynamic palette sync, Workspace Snapshots, Background/Tray App manager, and docked AI Sidebar |
+| **`quickshell/`** | Bar on every screen with parts you can move, Settings window (`Super + I`), center Calendar + embedded Notifications, interactive Media Player popup, Audio, Bluetooth, Wi-Fi, Clipboard history, Wallpaper + dynamic palette sync, Workspace Snapshots, Background/Tray App manager, docked AI Sidebar, app launcher, emoji picker and a screen to log out or power off |
 | **`hyprlink/`** | Drop-in [`hyprlink/config.json`](hyprlink/config.json) connecting `hyprlink-desktop` to Quickshell (disables duplicate tray icon, enables wallpaper palette sync, calendar sync, inline notification replies, and shared AI sessions) |
 
 ### Assistant
@@ -94,9 +94,21 @@ It starts the shell, sets its shortcuts, blurs the bar and the popups and takes 
 | **Menus** | The system, calendar and sound menus as they really look: drag their sections, hide sections or single buttons |
 | **Shortcuts** | Shortcuts for the shell, windows and desktops, and for starting apps. Click one and press the new keys |
 | **Screens** | Arrange the screens, choose the primary one, own desktops for each screen or shared ones and how many, and what happens when the laptop is closed |
-| **Features** | What runs in the background: phone connection and assistant (both also in HyprLink) and notifications. Off means it really stops |
+| **Features** | What runs in the background: phone connection and assistant (both also in HyprLink) and notifications. Off means it really stops. Also whether the battery stops charging early, never, always or only at the dock (if the laptop can do it), and the language: English, German or the one of your system |
 
 Your choices are saved in `~/.config/hyprlink-shell/settings.json`, the arrangement of the screens in `~/.local/state/hyprlink-shell/`. Updates leave both alone. If you keep your own dotfiles, `settings.json` can be a link to a file in them.
+
+### Colours for Kitty and GTK apps
+
+The colours of the shell also fit your terminal and GTK apps such as Nautilus. One line in each config switches that on:
+
+| File | Line at the end |
+|---|---|
+| `~/.config/kitty/kitty.conf` | `include hyprlink-shell.conf` |
+| `~/.config/gtk-4.0/gtk.css` | `@import url("hyprlink-shell.css");` |
+| `~/.config/gtk-3.0/gtk.css` | `@import url("hyprlink-shell.css");` (with the theme `adw-gtk3`) |
+
+Kitty changes at once with a new wallpaper, GTK apps when you open them again.
 
 ### Shortcuts
 
@@ -104,6 +116,7 @@ Your choices are saved in `~/.config/hyprlink-shell/settings.json`, the arrangem
 |---|---|---|
 | `settings` | `Super + I` | Settings |
 | `assistant` | `Super + Enter` | Assistant (while it is on) |
+| `emoji` | `Super + .` | Emoji picker at the mouse pointer. Enter types the emoji (needs `wtype`), Shift + Enter copies it |
 | `wallpaper` | `Super + R` | Wallpaper and colours |
 | `save_workspaces` | `Super + Alt + S` | Save the open windows of a workspace |
 | `workspaces` | `Super + Alt + W` | Saved workspaces |
@@ -114,7 +127,7 @@ Your choices are saved in `~/.config/hyprlink-shell/settings.json`, the arrangem
 | `close` | `Super + Escape` | Close popups |
 | `brightness_up`, `brightness_down` | brightness keys | Brightness of the display |
 
-These have no shortcut until you give them one, because most Hyprland configs already have their own: `close_window`, `fullscreen`, `float`, `lock`, `next_desktop`, `previous_desktop`, `desktop` and `move_to_desktop`. The last two are keys you hold together with a number, for example `Super` for desktop 1 to 10. `close_window` closes an open menu first, so it never hits the program behind it.
+These have no shortcut until you give them one, because most Hyprland configs already have their own: `launcher` (apps, files, sums, web search and commands), `session` (lock, log out, sleep, reboot, power off), `random_wallpaper`, `close_window`, `fullscreen`, `float`, `lock`, `next_desktop`, `previous_desktop`, `desktop` and `move_to_desktop`. The last two are keys you hold together with a number, for example `Super` for desktop 1 to 10. `close_window` closes an open menu first, so it never hits the program behind it.
 
 ### Options in `hyprland.lua`
 

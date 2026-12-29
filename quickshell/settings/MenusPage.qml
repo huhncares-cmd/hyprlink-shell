@@ -12,13 +12,13 @@ ColumnLayout {
     property string menu: Parts.menus[0].id
 
     Segmented {
-        options: Parts.menus.map(m => ({ label: m.name, icon: m.icon, value: m.id }))
+        options: Parts.menus.map(m => ({ label: I18n.tr(m.name), icon: m.icon, value: m.id }))
         current: root.menu
         onPicked: (v) => root.menu = v
     }
     Hint {
-        text: root.menu === "power" ? "Drag the sections, or hide them on the right. Click a round button to hide or show it."
-            : "Drag the sections, or hide them on the right."
+        text: root.menu === "power" ? I18n.tr("Drag the sections, or hide them on the right. Click a round button to hide or show it.")
+            : I18n.tr("Drag the sections, or hide them on the right.")
     }
 
     MenuEditor {
@@ -28,7 +28,7 @@ ColumnLayout {
 
     Button {
         Layout.topMargin: 8
-        text: "Reset this menu"
+        text: I18n.tr("Reset this menu")
         icon: "restart_alt"
         onClicked: Settings.resetMenu(root.menu)
     }
