@@ -58,6 +58,7 @@ Everything takes its colours from the wallpaper: one seed colour, from which bar
 |---|---|
 | **`quickshell/`** | Bar on every screen with parts you can move, Settings window (`Super + I`), center Calendar + embedded Notifications, interactive Media Player popup, Audio, Bluetooth, Wi-Fi, Clipboard history, Wallpaper + dynamic palette sync, Workspace Snapshots, Background/Tray App manager, docked AI Sidebar, app launcher, emoji picker and a screen to log out or power off |
 | **`hyprlink/`** | Drop-in [`hyprlink/config.json`](hyprlink/config.json) connecting `hyprlink-desktop` to Quickshell (disables duplicate tray icon, enables wallpaper palette sync, calendar sync, inline notification replies, and shared AI sessions) |
+| **`hypr/`** | Optional [lock screen](#lock-screen) for hyprlock in the colours of the shell |
 
 ### Assistant
 
@@ -109,6 +110,16 @@ The colours of the shell also fit your terminal and GTK apps such as Nautilus. O
 | `~/.config/gtk-3.0/gtk.css` | `@import url("hyprlink-shell.css");` (with the theme `adw-gtk3`) |
 
 Kitty changes at once with a new wallpaper, GTK apps when you open them again.
+
+### Lock screen
+
+`hypr/` is a lock screen for [hyprlock](https://github.com/hyprwm/hyprlock) in the colours of the shell: date and clock, the song that is playing, the batteries of the computer and the phone. It is optional. Install `hyprlock` (and `playerctl` for the song), move your own `~/.config/hypr/hyprlock.conf` away if you have one, and link it:
+
+```bash
+./stow_all.sh hypr
+```
+
+It takes picture and colours from your wallpaper, so choose one in the shell first (`Super + R`).
 
 ### Shortcuts
 
