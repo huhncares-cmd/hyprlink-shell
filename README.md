@@ -64,6 +64,22 @@ Everything takes its colours from the wallpaper: one seed colour, from which bar
 
 The assistant is off until you switch it on: in the HyprLink desktop app under **Settings → What the phone may do → Assistant**, or with `hyprlink ai on`. While it is off, the chat icon is not in the bar and the sidebar does not open.
 
+## Requirements
+
+Hyprland 0.55 or newer with the Lua config, [`hyprlink-desktop`](https://github.com/huhncares-cmd/hyprlink-desktop), and on Arch Linux:
+
+```bash
+sudo pacman -S --needed quickshell stow python-pillow swaybg networkmanager bluez upower
+```
+
+| Package | What it is for |
+|---|---|
+| `quickshell` | Runs the shell |
+| `python-pillow`, `swaybg` | Colours from the wallpaper, and the wallpaper itself |
+| `networkmanager`, `bluez`, `upower` | Wi-Fi, Bluetooth and battery in the bar |
+| `wtype` (optional) | Emoji picker in windows that take text only from a keyboard |
+| `hyprlock` (optional) | The [lock screen](#lock-screen) |
+
 ## Installation
 
 ```bash
@@ -113,7 +129,7 @@ Kitty changes at once with a new wallpaper, GTK apps when you open them again.
 
 ### Lock screen
 
-`hypr/` is a lock screen for [hyprlock](https://github.com/hyprwm/hyprlock) in the colours of the shell: date and clock, the song that is playing, the batteries of the computer and the phone. It is optional. Install `hyprlock` (and `playerctl` for the song), move your own `~/.config/hypr/hyprlock.conf` away if you have one, and link it:
+`hypr/` is a lock screen for [hyprlock](https://github.com/hyprwm/hyprlock) in the colours of the shell: date and clock, the song that is playing, the batteries of the computer and the phone. It is optional. Install `hyprlock`, move your own `~/.config/hypr/hyprlock.conf` away if you have one, and link it:
 
 ```bash
 ./stow_all.sh hypr
