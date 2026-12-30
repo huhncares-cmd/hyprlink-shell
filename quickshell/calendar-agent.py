@@ -12,7 +12,9 @@ from __future__ import annotations
 import argparse
 import base64
 import concurrent.futures
+import contextlib
 import datetime as dt
+import fcntl
 import hashlib
 import hmac
 import html
@@ -21,6 +23,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -52,10 +55,34 @@ def _local_account_default() -> dict:
     return {"id": "local-default", "label": "Local Calendar", "type": "local", "color": "#73daca", "enabled": True}
 
 
+class DamagedConfig(RuntimeError):
+    """The account file exists but cannot be read, and there is no copy of it."""
+
+
+def _backup_path() -> Path:
+    return CONFIG_PATH.with_name(f"{CONFIG_PATH.name}.bak")
+
+
+def _stored_config() -> tuple[dict, bool]:
+    """(accounts as saved, damaged). A damaged file must not look like "no accounts yet"."""
+    if not CONFIG_PATH.exists():
+        return {}, False
+    data = qc.read_json(CONFIG_PATH, None)
+    if isinstance(data, dict):
+        if qc.read_json(_backup_path(), None) != data:
+            with contextlib.suppress(OSError):
+                qc.write_json(_backup_path(), data, indent=2)
+        return data, False
+    data = qc.read_json(_backup_path(), None)
+    if not isinstance(data, dict):
+        raise DamagedConfig(qc.tr("{file} is damaged. Repair or delete it to use your calendars again.", file=str(CONFIG_PATH)))
+    return data, True
+
+
 def load_config() -> dict:
     cfg = {"accounts": [_local_account_default()], "oauth_client": {"client_id": "", "client_secret": ""}}
-    loaded = qc.read_json(CONFIG_PATH, {})
-    if isinstance(loaded, dict):
+    loaded, _damaged = _stored_config()
+    if loaded:
         if isinstance(loaded.get("accounts"), list):
             cfg["accounts"] = loaded["accounts"]
         if isinstance(loaded.get("oauth_client"), dict):
@@ -77,8 +104,28 @@ def load_config() -> dict:
     return cfg
 
 
-def save_config(cfg: dict) -> None:
-    qc.write_json(CONFIG_PATH, cfg, indent=2)
+def update_config(change) -> dict:
+    """Applies `change(cfg)` to what is saved right now. Several calls of this script can run at once,
+    and one of them may have waited for the network in between."""
+    qc.private_dir(CONFIG_PATH.parent)
+    with open(CONFIG_PATH.with_name(f".{CONFIG_PATH.name}.lock"), "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _stored, damaged = _stored_config()
+        cfg = load_config()
+        change(cfg)
+        if damaged:
+            shutil.copy2(CONFIG_PATH, CONFIG_PATH.with_name(f"{CONFIG_PATH.name}.broken-{time.strftime('%Y%m%d-%H%M%S')}"))
+        qc.write_json(CONFIG_PATH, cfg, indent=2)
+        qc.write_json(_backup_path(), cfg, indent=2)
+    return cfg
+
+
+def _keep_tokens(cfg: dict, accounts: list[dict]) -> None:
+    """Takes over refreshed sign-ins, and nothing else: accounts may have changed meanwhile."""
+    fresh = {a.get("id"): a for a in accounts if a.get("access_token")}
+    for account in cfg["accounts"]:
+        if new := fresh.get(account.get("id")):
+            account.update(access_token=new["access_token"], expires_at=new.get("expires_at", 0))
 
 
 def pick_next_color(accounts: list) -> str:
@@ -335,12 +382,14 @@ def run_google_oauth_login() -> dict:
         pass
 
     acc_id = f"google-oauth-{hashlib.md5(email.encode()).hexdigest()[:8]}"
-    existing = next((a for a in cfg["accounts"] if a.get("id") == acc_id), None)
-    if existing:
-        existing.update({"access_token": access_token, "expires_at": expires_at, "enabled": True})
-        if refresh_token:
-            existing["refresh_token"] = refresh_token
-    else:
+
+    def add(cfg: dict) -> None:
+        existing = next((a for a in cfg["accounts"] if a.get("id") == acc_id), None)
+        if existing:
+            existing.update({"access_token": access_token, "expires_at": expires_at, "enabled": True})
+            if refresh_token:
+                existing["refresh_token"] = refresh_token
+            return
         cfg["accounts"].append(
             {
                 "id": acc_id,
@@ -354,7 +403,8 @@ def run_google_oauth_login() -> dict:
                 "expires_at": expires_at,
             }
         )
-    save_config(cfg)
+
+    update_config(add)
     return {"ok": True, "email": email}
 
 
@@ -508,6 +558,7 @@ def sync_all_accounts(force_network: bool = True) -> dict:
     win_end = (now + dt.timedelta(days=75)).replace(hour=23, minute=59, second=59, microsecond=0)
     accounts = cfg.get("accounts", [])
     oauth_client = cfg.get("oauth_client", {})
+    tokens = [a.get("access_token") for a in accounts]
 
     all_events: list[dict] = []
     errors: list[str] = []
@@ -519,7 +570,8 @@ def sync_all_accounts(force_network: bool = True) -> dict:
             if err:
                 errors.append(err)
 
-    save_config(cfg)
+    if [a.get("access_token") for a in accounts] != tokens:
+        update_config(lambda saved: _keep_tokens(saved, accounts))
 
     seen: set[tuple] = set()
     unique_events: list[dict] = []
@@ -553,7 +605,7 @@ def sync_all_accounts(force_network: bool = True) -> dict:
 # ---------------------------------------------------------------------------
 # CLI Interface
 # ---------------------------------------------------------------------------
-def _cmd_add_ical(cfg: dict, raw_json: str) -> dict:
+def _cmd_add_ical(raw_json: str) -> dict:
     data = json.loads(raw_json)
     url = (data.get("url") or "").strip()
     if not url:
@@ -563,29 +615,32 @@ def _cmd_add_ical(cfg: dict, raw_json: str) -> dict:
         match = re.search(r"/ical/([^/]+)/", urllib.parse.unquote(url))
         label = match.group(1) if match else "Google Account"
     acc_id = "ical-" + hashlib.md5(url.encode()).hexdigest()[:8]
-    cfg["accounts"] = [a for a in cfg["accounts"] if a.get("id") != acc_id]
-    cfg["accounts"].append(
-        {"id": acc_id, "label": label, "type": "ical", "ical_url": url, "color": data.get("color") or pick_next_color(cfg["accounts"]), "enabled": True}
-    )
-    save_config(cfg)
+
+    def add(cfg: dict) -> None:
+        others = [a for a in cfg["accounts"] if a.get("id") != acc_id]
+        color = data.get("color") or pick_next_color(others)
+        cfg["accounts"] = [*others, {"id": acc_id, "label": label, "type": "ical", "ical_url": url, "color": color, "enabled": True}]
+
+    update_config(add)
     return sync_all_accounts(True)
 
 
-def _cmd_update_account(cfg: dict, target_id: str, action: str) -> dict:
+def _cmd_update_account(target_id: str, action: str) -> dict:
     target = target_id.strip()
-    if action == "remove":
-        cfg["accounts"] = [a for a in cfg["accounts"] if a.get("id") != target or a.get("type") == "local"]
-    elif action == "toggle":
-        for a in cfg["accounts"]:
-            if a.get("id") == target:
+
+    def change(cfg: dict) -> None:
+        if action == "remove":
+            cfg["accounts"] = [a for a in cfg["accounts"] if a.get("id") != target or a.get("type") == "local"]
+            return
+        for a in (a for a in cfg["accounts"] if a.get("id") == target):
+            if action == "toggle":
                 a["enabled"] = not bool(a.get("enabled", True))
-    elif action == "color":
-        for a in cfg["accounts"]:
-            if a.get("id") == target:
+            elif action == "color":
                 cur = a.get("color", ACCOUNT_COLORS[0])
                 idx = (ACCOUNT_COLORS.index(cur) + 1) % len(ACCOUNT_COLORS) if cur in ACCOUNT_COLORS else 0
                 a["color"] = ACCOUNT_COLORS[idx]
-    save_config(cfg)
+
+    update_config(change)
     return sync_all_accounts(True)
 
 
@@ -613,26 +668,29 @@ def main() -> None:
     args = parser.parse_args()
 
     qc.migrate_legacy_files()
-    cfg = load_config()
+    try:
+        result = _run(args)
+    except DamagedConfig as exc:
+        result = {"ok": False, "accounts": [], "events": [], "day_dots": {}, "errors": [str(exc)]}
+    print(json.dumps(result, ensure_ascii=False))
 
+
+def _run(args: argparse.Namespace) -> dict:
     if args.save_oauth_client:
         data = _read_secret_json_arg(args.save_oauth_client)
-        cfg["oauth_client"]["client_id"] = (data.get("client_id") or "").strip()
-        cfg["oauth_client"]["client_secret"] = (data.get("client_secret") or "").strip()
-        save_config(cfg)
+        client = {key: (data.get(key) or "").strip() for key in ("client_id", "client_secret")}
+        update_config(lambda cfg: cfg["oauth_client"].update(client))
         if not args.oauth_login:
-            result = sync_all_accounts(False)
-            print(json.dumps(result, ensure_ascii=False))
-            return
+            return sync_all_accounts(False)
 
     if args.add_ical:
-        result = _cmd_add_ical(cfg, json.dumps(_read_secret_json_arg(args.add_ical)))
+        result = _cmd_add_ical(json.dumps(_read_secret_json_arg(args.add_ical)))
     elif args.remove_account:
-        result = _cmd_update_account(cfg, args.remove_account, "remove")
+        result = _cmd_update_account(args.remove_account, "remove")
     elif args.toggle_account:
-        result = _cmd_update_account(cfg, args.toggle_account, "toggle")
+        result = _cmd_update_account(args.toggle_account, "toggle")
     elif args.cycle_color:
-        result = _cmd_update_account(cfg, args.cycle_color, "color")
+        result = _cmd_update_account(args.cycle_color, "color")
     elif args.oauth_login:
         res = run_google_oauth_login()
         result = sync_all_accounts(True)
@@ -655,8 +713,7 @@ def main() -> None:
         result = sync_all_accounts(True)
     else:
         result = sync_all_accounts(bool(args.sync))
-
-    print(json.dumps(result, ensure_ascii=False))
+    return result
 
 
 if __name__ == "__main__":

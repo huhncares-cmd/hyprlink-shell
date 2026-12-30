@@ -7,7 +7,7 @@ import qs
 import qs.ui
 import "search.js" as Search
 
-// Emoji next to the mouse pointer or in the middle of the active window; the chosen one is typed there.
+// Emoji next to the text cursor (shell.qml says where); the chosen one is typed there.
 // The list comes from scripts/build-emoji.py.
 Overlay {
     id: win
@@ -31,9 +31,15 @@ Overlay {
 
     implicitWidth: card.width
     implicitHeight: card.height
+    // Above the line if there is no room below it, so that the text stays visible
+    readonly property real wantedTop: {
+        const spot = Theme.emojiSpot;
+        if (!spot) return (screenHeight - implicitHeight) / 2;
+        return spot.above !== undefined && spot.y + implicitHeight + 8 > screenHeight ? spot.above - implicitHeight : spot.y;
+    }
     margins {
         left: Math.floor(Math.max(8, Math.min(screenWidth - implicitWidth - 8, (Theme.emojiSpot?.x ?? (screenWidth - implicitWidth) / 2))))
-        top: Math.floor(Math.max(8, Math.min(screenHeight - implicitHeight - 8, (Theme.emojiSpot?.y ?? (screenHeight - implicitHeight) / 2))))
+        top: Math.floor(Math.max(8, Math.min(screenHeight - implicitHeight - 8, wantedTop)))
     }
 
     function find(): var {
@@ -53,14 +59,15 @@ Overlay {
         return entry ? ((I18n.language === "de" && entry[3]) || entry[2]).split("|")[0] : "";
     }
 
-    // The window below has the keyboard again a moment after this one is gone.
+    // The window below has the keyboard again a moment after this one is gone; caret.py waits for that.
+    // Windows that do not take text this way get keys instead, but Chrome only shows a box for those.
     function pick(entry: var, copy: bool) {
         if (!entry) return;
         const text = toned(entry);
         Habits.use("emoji", entry[0]);
         Theme.closePopup();
         if (copy) Quickshell.clipboardText = text;
-        else Quickshell.execDetached(["sh", "-c", "sleep 0.15; wtype \"$1\" 2>/dev/null || qs ipc call shell setClipboard \"$1\"", "_", text]);
+        else Quickshell.execDetached(["sh", "-c", "python3 \"$2\" --type \"$1\" || wtype \"$1\" 2>/dev/null || qs ipc call shell setClipboard \"$1\"", "_", text, Quickshell.shellPath("caret.py")]);
     }
 
     FileView {
@@ -102,6 +109,7 @@ Overlay {
             }
 
             RowLayout {
+                id: tabs
                 Layout.fillWidth: true
                 spacing: 0
                 visible: win.wanted === ""
@@ -127,7 +135,7 @@ Overlay {
             GridView {
                 id: grid
                 Layout.fillWidth: true
-                Layout.preferredHeight: win.cell * 6
+                Layout.preferredHeight: win.cell * 6 + (tabs.visible ? 0 : tabs.implicitHeight + content.spacing) // the window stays where it is
                 cellWidth: win.cell
                 cellHeight: win.cell
                 clip: true

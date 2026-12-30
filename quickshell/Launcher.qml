@@ -176,6 +176,7 @@ Overlay {
                         subtitle: result.subtitle ?? ""
                         icon: result.icon ?? ""
                         thumbnail: result.thumbnail ?? ""
+                        framed: false
                         selected: index === win.at
                         onHoveredChanged: if (hovered) win.at = index
                         onClicked: win.start(index, false)

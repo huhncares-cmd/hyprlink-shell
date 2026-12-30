@@ -34,6 +34,7 @@ Group {
                 first: app.index === 0
                 last: app.isLast && !app.isOpen
                 thumbnail: app.modelData.icon
+                framed: false
                 title: app.modelData.tooltipTitle || app.modelData.title || app.modelData.id
                 onClicked: {
                     if (app.modelData.onlyMenu) {

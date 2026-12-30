@@ -44,7 +44,6 @@
   "No chats yet": "Noch keine Chats",
   "New Chat": "Neuer Chat",
   "Provider": "Anbieter",
-  "With your ChatGPT account": "Mit deinem ChatGPT-Konto",
   "API key": "API-Schlüssel",
   "Any server that speaks the OpenAI API, also local ones": "Jeder Server mit OpenAI-API, auch lokale",
   "Not signed in": "Nicht angemeldet",
@@ -292,7 +291,6 @@
   "Neither pw-record nor parecord is installed.": "Weder pw-record noch parecord ist installiert.",
   "No speech recorded.": "Keine Sprache aufgenommen.",
   "Recording exceeds 15 MiB limit.": "Die Aufnahme ist größer als 15 MiB.",
-  "Transcription failed (install whisper.cpp or configure a Gemini/OpenAI API key).": "Umwandlung fehlgeschlagen (installiere whisper.cpp oder hinterlege einen API-Schlüssel für Gemini oder OpenAI).",
   "Missing OAuth credentials for {name}": "OAuth-Zugangsdaten für {name} fehlen",
   "Enter an OAuth client ID and secret first. The iCal address of a calendar works without them.": "Trag zuerst OAuth-Client-ID und Secret ein. Mit der iCal-Adresse eines Kalenders geht es ohne.",
   "OAuth sign-in timed out.": "Die OAuth-Anmeldung hat zu lange gedauert.",
@@ -332,5 +330,16 @@
   "Never": "Nie",
   "At the dock": "Am Dock",
   "Always": "Immer",
-  "Good for a battery that is plugged in all day. At the dock means while another screen is connected.": "Gut für einen Akku, der den ganzen Tag am Strom hängt. Am Dock heißt: solange ein anderer Bildschirm angeschlossen ist."
+  "Good for a battery that is plugged in all day. At the dock means while another screen is connected.": "Gut für einen Akku, der den ganzen Tag am Strom hängt. Am Dock heißt: solange ein anderer Bildschirm angeschlossen ist.",
+  "{file} is damaged. Repair or delete it to use your calendars again.": "{file} ist beschädigt. Reparier oder lösch sie, um deine Kalender wieder zu nutzen.",
+  "Voice input needs whisper.cpp, or an API key for Gemini or OpenAI.": "Für die Spracheingabe fehlt whisper.cpp oder ein API-Schlüssel für Gemini oder OpenAI.",
+  "Your voice would go to {service}. Allow it in the settings of the assistant, or install whisper.cpp.": "Deine Stimme ginge an {service}. Erlaube es in den Einstellungen des Assistenten oder installiere whisper.cpp.",
+  "The recording could not be turned into text.": "Die Aufnahme konnte nicht in Text umgewandelt werden.",
+  "Listening, click again to stop. Your voice goes to {service}.": "Hört zu, zum Beenden noch mal klicken. Deine Stimme geht an {service}.",
+  "Voice input": "Spracheingabe",
+  "Recognise speech online": "Sprache online erkennen",
+  "Sends the recording to Google or OpenAI if whisper is not installed": "Schickt die Aufnahme an Google oder OpenAI, wenn whisper nicht installiert ist",
+  "Lock on battery": "Sperren im Akkubetrieb",
+  "After this time without any input. While it is plugged in, the screen never locks by itself.": "Nach dieser Zeit ohne Eingabe. Am Strom sperrt sich der Bildschirm nie von selbst.",
+  "With your ChatGPT account, like the Codex CLI. OpenAI may block it here.": "Mit deinem ChatGPT-Konto, wie die Codex CLI. OpenAI kann das hier sperren."
 }

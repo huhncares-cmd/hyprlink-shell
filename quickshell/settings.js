@@ -87,6 +87,7 @@ const shortcuts = [
     ] },
 ];
 
+const lockTimes = [3, 5, 10, 15, 30, 0];
 const zones = ["left", "center", "right"];
 // Not parts of the bar, but they can be switched off as well
 const services = ["notifications"];
@@ -140,6 +141,9 @@ function normalised(raw) {
         off: off,
         menus: {},
         hidden: list(given.hidden, hideable(), defaultHidden),
+        voiceOnline: given.voiceOnline === true,
+        // Minutes without mains power until the screen locks, 0 is never. hypr/scripts/auto-lock.sh reads it.
+        autoLock: lockTimes.includes(given.autoLock) ? given.autoLock : 10,
     };
     for (const menu of menus) out.menus[menu.id] = order(menu, given.menus);
     if (["off", "dock", "always"].includes(given.charge)) out.charge = given.charge;

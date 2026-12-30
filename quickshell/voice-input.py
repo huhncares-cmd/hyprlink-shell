@@ -2,8 +2,12 @@
 """Push-to-talk voice capture and transcription for the Quickshell AI Sidebar.
 
 Usage:
-  voice-input.py --start   # begins recording 16 kHz mono WAV via pw-record / parecord
-  voice-input.py --stop    # stops recording, transcribes audio, prints {"ok": true, "text": "..."}
+  voice-input.py --start    # begins recording 16 kHz mono WAV via pw-record / parecord
+  voice-input.py --stop     # stops recording, transcribes audio, prints {"ok": true, "text": "..."}
+  voice-input.py --cancel   # stops recording and throws it away
+
+Without whisper on this computer the recording has to go to Google or OpenAI. That only happens
+with --online, which the sidebar passes when it is allowed in the settings of the assistant.
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -30,8 +35,27 @@ PID_PATH = qc.RUNTIME_DIR / "voice-rec.pid"
 WAV_PATH = qc.RUNTIME_DIR / "voice-rec.wav"
 
 
-def start_recording() -> dict:
+# The sidebar stops earlier. This is for a recorder that was left alone, and it ends the file properly.
+MAX_SECONDS = 185
+
+
+def _local_whisper() -> bool:
+    return bool(shutil.which("whisper") or (shutil.which("whisper-cli") and _whisper_model()))
+
+
+def _online_service(keys: dict) -> str:
+    return "Google" if keys.get("gemini_api") else "OpenAI" if keys.get("openai_api") else ""
+
+
+def start_recording(online: bool = False) -> dict:
     stop_process_only()
+    service = ""
+    if not _local_whisper():
+        service = _online_service(store.load_config().get("api_keys") or {})
+        if not service:
+            return {"ok": False, "error": qc.tr("Voice input needs whisper.cpp, or an API key for Gemini or OpenAI.")}
+        if not online:
+            return {"ok": False, "error": qc.tr("Your voice would go to {service}. Allow it in the settings of the assistant, or install whisper.cpp.", service=service)}
     WAV_PATH.unlink(missing_ok=True)
     if shutil.which("pw-record"):
         cmd = ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16", str(qc.runtime_path(WAV_PATH.name))]
@@ -39,17 +63,20 @@ def start_recording() -> dict:
         cmd = ["parecord", "--rate=16000", "--channels=1", "--format=s16le", "--file-format=wav", str(qc.runtime_path(WAV_PATH.name))]
     else:
         return {"ok": False, "error": qc.tr("Neither pw-record nor parecord is installed.")}
+    if shutil.which("timeout"):
+        cmd = ["timeout", "--signal=INT", str(MAX_SECONDS), *cmd]
     proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     qc.write_text(qc.runtime_path(PID_PATH.name), str(proc.pid), mode=0o600)
-    return {"ok": True, "recording": True, "pid": proc.pid}
+    return {"ok": True, "recording": True, "pid": proc.pid, "service": service}
 
 
 def stop_process_only() -> None:
     try:
         pid = int(PID_PATH.read_text().strip())
         if pid > 1:
-            comm = Path(f"/proc/{pid}/comm").read_text(encoding="utf-8", errors="replace").strip()
-            if comm in ("pw-record", "parecord"):
+            # Only our own recorder: by now the number can belong to any other program.
+            args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+            if os.fsencode(WAV_PATH) in args:
                 os.kill(pid, signal.SIGINT)
                 for _ in range(15):
                     try:
@@ -66,17 +93,19 @@ _MAX_WAV_BYTES = 15 * 1024 * 1024
 _MAX_HTTP_BYTES = 2 * 1024 * 1024
 
 
+def _whisper_model() -> Path | None:
+    places = (
+        qc.DATA_DIR / "ggml-base.bin",
+        qc.DATA_DIR / "ggml-small.bin",
+        qc.HOME / ".local/share/whisper/ggml-base.bin",
+        Path("/usr/share/whisper.cpp/ggml-base.bin"),
+    )
+    return next((p for p in places if p.is_file()), None)
+
+
 def _transcribe_local_whisper(wav: Path) -> str | None:
     if shutil.which("whisper-cli"):
-        model = next(
-            (p for p in (
-                qc.DATA_DIR / "ggml-base.bin",
-                qc.DATA_DIR / "ggml-small.bin",
-                qc.HOME / ".local/share/whisper/ggml-base.bin",
-                Path("/usr/share/whisper.cpp/ggml-base.bin"),
-            ) if p.is_file()),
-            None,
-        )
+        model = _whisper_model()
         if model:
             res = qc.run(["whisper-cli", "-m", str(model), "-f", str(wav), "-l", "auto", "-nt"], timeout=60)
             if res and res.returncode == 0 and res.stdout.strip():
@@ -95,7 +124,14 @@ def _transcribe_local_whisper(wav: Path) -> str | None:
     return None
 
 
-def _transcribe_gemini(wav: Path, api_key: str) -> str | None:
+def _gemini_models(cfg: dict) -> list[str]:
+    """The model of the assistant first. The other is Google's name for its newest small one."""
+    chosen = str((cfg.get("provider_models") or {}).get("gemini_api") or "")
+    usable = re.fullmatch(r"gemini-[a-z0-9.-]{1,60}", chosen) and chosen != "gemini-search"
+    return list(dict.fromkeys([*([chosen] if usable else []), "gemini-flash-latest"]))
+
+
+def _transcribe_gemini(wav: Path, api_key: str, models: list[str]) -> str | None:
     b64 = base64.b64encode(wav.read_bytes()).decode()
     payload = {
         "contents": [{
@@ -107,7 +143,7 @@ def _transcribe_gemini(wav: Path, api_key: str) -> str | None:
         }]
     }
     body = json.dumps(payload).encode("utf-8")
-    for model in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"):
+    for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         req = urllib.request.Request(
             url,
@@ -160,7 +196,7 @@ def _transcribe_openai(wav: Path, api_key: str) -> str | None:
         return None
 
 
-def stop_and_transcribe() -> dict:
+def stop_and_transcribe(online: bool = False) -> dict:
     stop_process_only()
     try:
         if not WAV_PATH.is_file():
@@ -171,27 +207,36 @@ def stop_and_transcribe() -> dict:
         if sz > _MAX_WAV_BYTES:
             return {"ok": False, "error": qc.tr("Recording exceeds 15 MiB limit.")}
 
-        cfg = store.load_config()
-        keys = cfg.get("api_keys") or {}
         text = _transcribe_local_whisper(WAV_PATH)
-        if not text and keys.get("gemini_api"):
-            text = _transcribe_gemini(WAV_PATH, keys["gemini_api"])
-        if not text and keys.get("openai_api"):
-            text = _transcribe_openai(WAV_PATH, keys["openai_api"])
+        if not text and online:
+            cfg = store.load_config()
+            keys = cfg.get("api_keys") or {}
+            if keys.get("gemini_api"):
+                text = _transcribe_gemini(WAV_PATH, keys["gemini_api"], _gemini_models(cfg))
+            if not text and keys.get("openai_api"):
+                text = _transcribe_openai(WAV_PATH, keys["openai_api"])
 
         if text:
             return {"ok": True, "text": text}
-        return {"ok": False, "error": qc.tr("Transcription failed (install whisper.cpp or configure a Gemini/OpenAI API key).")}
+        return {"ok": False, "error": qc.tr("The recording could not be turned into text.")}
     finally:
         WAV_PATH.unlink(missing_ok=True)
+
+
+def cancel() -> dict:
+    stop_process_only()
+    WAV_PATH.unlink(missing_ok=True)
+    return {"ok": True, "cancelled": True}
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Quickshell AI Voice Input")
     p.add_argument("--start", action="store_true")
     p.add_argument("--stop", action="store_true")
+    p.add_argument("--cancel", action="store_true")
+    p.add_argument("--online", action="store_true", help="the recording may go to Google or OpenAI")
     args = p.parse_args()
-    res = start_recording() if args.start else stop_and_transcribe()
+    res = start_recording(args.online) if args.start else cancel() if args.cancel else stop_and_transcribe(args.online)
     print(json.dumps(res, ensure_ascii=False))
 
 

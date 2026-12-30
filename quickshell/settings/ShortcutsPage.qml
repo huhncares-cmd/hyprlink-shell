@@ -177,6 +177,7 @@ FocusScope {
                     delegate: ListItem {
                         required property var modelData
                         thumbnail: Quickshell.iconPath(modelData.icon, true)
+                        framed: false
                         icon: "web_asset"
                         title: modelData.name
                         onClicked: root.addApp(modelData.name, Parts.appCommand(modelData.execString, modelData.runInTerminal))

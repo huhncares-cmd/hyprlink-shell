@@ -132,7 +132,7 @@ PanelWindow {
             if (voiceRecording) {
                 voiceRecording = false;
                 voiceTranscribing = false;
-                voiceCmd.exec(["python3", Theme.script("voice-input.py"), "--stop"]);
+                voiceCmd.exec(["python3", Theme.script("voice-input.py"), "--cancel"]);
             }
             return;
         }
@@ -154,7 +154,9 @@ PanelWindow {
         onResult: (d) => {
             if (d.recording) {
                 sidebar.voiceRecording = true;
-                sidebar.liveStatus = I18n.tr("Listening, click again to stop");
+                sidebar.liveStatus = d.service ? I18n.tr("Listening, click again to stop. Your voice goes to {service}.", { service: d.service }) : I18n.tr("Listening, click again to stop");
+            } else if (d.cancelled) {
+                sidebar.liveStatus = "";
             } else {
                 sidebar.voiceRecording = false;
                 sidebar.voiceTranscribing = false;
@@ -168,15 +170,19 @@ PanelWindow {
             }
         }
     }
+    function voiceInput(step: string) {
+        voiceCmd.exec(["python3", Theme.script("voice-input.py"), step].concat(Settings.values.voiceOnline ? ["--online"] : []));
+    }
+    Timer { interval: 180000; running: sidebar.voiceRecording; onTriggered: sidebar.toggleVoice() }
     function toggleVoice() {
         if (sidebar.sending || sidebar.voiceTranscribing) return;
         if (!sidebar.voiceRecording) {
-            voiceCmd.exec(["python3", Theme.script("voice-input.py"), "--start"]);
+            voiceInput("--start");
         } else {
             sidebar.voiceRecording = false;
             sidebar.voiceTranscribing = true;
             sidebar.liveStatus = I18n.tr("Transcribing speech…");
-            voiceCmd.exec(["python3", Theme.script("voice-input.py"), "--stop"]);
+            voiceInput("--stop");
         }
     }
     Process {

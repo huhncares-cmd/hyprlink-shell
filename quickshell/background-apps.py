@@ -36,8 +36,6 @@ PROTECTED_NAMES = {
 # Known user-facing apps that often stay running in the background after their window is closed.
 KNOWN_BG_APPS = {
     "nextcloud": "Nextcloud",
-    "kdeconnect-indicator": "KDE Connect",
-    "kdeconnectd": "KDE Connect Daemon",
     "discord": "Discord",
     "vesktop": "Vesktop",
     "armcord": "ArmCord",
@@ -56,7 +54,6 @@ KNOWN_BG_APPS = {
     "obs": "OBS Studio",
     "easyeffects": "EasyEffects",
     "localsend_app": "LocalSend",
-    "ulauncher": "Ulauncher",
     "flameshot": "Flameshot",
     "solaar": "Solaar",
     "openrgb": "OpenRGB",

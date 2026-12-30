@@ -1,7 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Io
 import qs
 import qs.ui
+import "../settings.js" as Parts
 
 // Where the screens stand, their desktops, and what closing the laptop does.
 ColumnLayout {
@@ -56,4 +58,16 @@ ColumnLayout {
             Toggle { checked: Desk.lid.lock === true; onToggled: (v) => root.setLid("lock", v) }
         }
     }
+
+    // Only where hypridle asks for it
+    FileView { id: idle; path: Settings.configDir + "/hypr/hypridle.conf"; blockLoading: true; printErrors: false }
+    Heading { visible: autoLock.visible; title: I18n.tr("Lock on battery") }
+    Segmented {
+        id: autoLock
+        visible: idle.text().includes("auto-lock.sh")
+        options: Parts.lockTimes.map(m => ({ value: m, label: m === 0 ? I18n.tr("Never") : I18n.tr("{n} min", { n: m }) }))
+        current: Settings.values.autoLock
+        onPicked: (v) => Settings.change({ autoLock: v })
+    }
+    Hint { visible: autoLock.visible; text: I18n.tr("After this time without any input. While it is plugged in, the screen never locks by itself.") }
 }

@@ -36,7 +36,7 @@ ColumnLayout {
             delegate: ListItem {
                 required property string modelData
                 title: panel.sidebar.providerLabel(modelData)
-                subtitle: ({ openai_oauth: I18n.tr("With your ChatGPT account"), openai_api: I18n.tr("API key"), gemini_api: I18n.tr("API key"), custom: I18n.tr("Any server that speaks the OpenAI API, also local ones") })[modelData]
+                subtitle: ({ openai_oauth: I18n.tr("With your ChatGPT account, like the Codex CLI. OpenAI may block it here."), openai_api: I18n.tr("API key"), gemini_api: I18n.tr("API key"), custom: I18n.tr("Any server that speaks the OpenAI API, also local ones") })[modelData]
                 selected: panel.editProvider === modelData
                 onClicked: panel.editProvider = modelData
             }
@@ -83,6 +83,16 @@ ColumnLayout {
                 onAccepted: panel.save()
             }
             Button { Layout.fillWidth: true; implicitHeight: 42; text: I18n.tr("Save"); primary: true; onClicked: panel.save() }
+        }
+    }
+
+    Heading { title: I18n.tr("Voice input") }
+    Group {
+        ListItem {
+            title: I18n.tr("Recognise speech online")
+            subtitle: I18n.tr("Sends the recording to Google or OpenAI if whisper is not installed")
+            onClicked: Settings.change({ voiceOnline: !Settings.values.voiceOnline })
+            Toggle { checked: Settings.values.voiceOnline; onToggled: (v) => Settings.change({ voiceOnline: v }) }
         }
     }
 }

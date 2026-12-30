@@ -50,7 +50,7 @@ Scope {
         function toggleLauncher(): void { Theme.togglePopup("launcher", root.focusedScreen()); }
         function toggleEmoji(): void {
             if (Theme.activePopup === "emoji") Theme.closePopup();
-            else pointer.exec(["sh", "-c", "printf '['; hyprctl -j cursorpos; printf ,; hyprctl -j activewindow; printf ']'"]);
+            else pointer.exec(["sh", "-c", "printf '['; python3 \"$1\" || printf '{}'; printf ,; hyprctl -j cursorpos; printf ,; hyprctl -j activewindow; printf ']'", "_", Quickshell.shellPath("caret.py")]);
         }
         function toggleSession(): void {
             Theme.sessionChoice = "";
@@ -71,11 +71,18 @@ Scope {
         }
     }
 
-    // The emoji picker opens at the mouse pointer if that is in the active window, otherwise in its middle.
+    // The emoji picker opens at the text cursor. Some windows do not tell where that is: then at the
+    // mouse pointer if it is in the active window, otherwise in the middle of the window.
     JsonCommand {
         id: pointer
         onResult: (d) => {
-            const screen = root.focusedScreen(), mouse = d[0], win = d[1] ?? {};
+            const screen = root.focusedScreen(), caret = d[0], mouse = d[1], win = d[2] ?? {};
+            if (screen && caret.height !== undefined) {
+                const bottom = screen.height - caret.below;
+                Theme.emojiSpot = { x: screen.width - caret.right, y: bottom + 6, above: bottom - caret.height - 6 };
+                Theme.openPopup("emoji", screen);
+                return;
+            }
             const [x, y, w, h] = win.at ? [win.at[0], win.at[1], win.size[0], win.size[1]] : [screen?.x ?? 0, screen?.y ?? 0, screen?.width ?? 0, screen?.height ?? 0];
             const inside = mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h;
             const spot = inside ? mouse : { x: x + w / 2 - 194, y: y + h / 2 - 190 };

@@ -10,6 +10,8 @@ GroupRow {
     property color iconColor: selected ? Theme.textOnPrimary : Theme.primary
     property color dot: "transparent"
     property string thumbnail: ""
+    // App icons have their own shape: a frame around them only looks like an empty border.
+    property bool framed: true
     property string title: ""
     property string subtitle: ""
     property int titleSize: Theme.fontSize
@@ -53,14 +55,14 @@ GroupRow {
             Layout.preferredWidth: 38
             Layout.preferredHeight: 38
             Layout.leftMargin: -6
-            radius: 12
-            color: Theme.containerHighest
+            radius: item.framed ? 12 : 0
+            color: item.framed ? Theme.containerHighest : "transparent"
 
             Image {
                 id: thumbImg
                 anchors.fill: parent
                 source: item.thumbnail
-                fillMode: Image.PreserveAspectCrop
+                fillMode: item.framed ? Image.PreserveAspectCrop : Image.PreserveAspectFit
                 asynchronous: true
                 sourceSize: Qt.size(76, 76)
             }

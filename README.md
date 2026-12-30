@@ -116,7 +116,7 @@ Kitty changes at once with a new wallpaper, GTK apps when you open them again.
 |---|---|---|
 | `settings` | `Super + I` | Settings |
 | `assistant` | `Super + Enter` | Assistant (while it is on) |
-| `emoji` | `Super + .` | Emoji picker at the mouse pointer. Enter types the emoji (needs `wtype`), Shift + Enter copies it |
+| `emoji` | `Super + .` | Emoji picker at the text cursor. Enter inserts the emoji (windows that do not support this need `wtype`), Shift + Enter copies it |
 | `wallpaper` | `Super + R` | Wallpaper and colours |
 | `save_workspaces` | `Super + Alt + S` | Save the open windows of a workspace |
 | `workspaces` | `Super + Alt + W` | Saved workspaces |

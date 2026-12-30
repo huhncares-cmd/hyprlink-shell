@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt
 import hashlib
 import os
@@ -72,8 +73,8 @@ def _parse_ics_prop(line: str) -> tuple[str, dict[str, str], str]:
     return name, params, val
 
 
-def _parse_ics_datetime(val: str, params: dict[str, str]) -> tuple[dt.datetime, bool]:
-    """Returns (timezone-aware datetime in LOCAL_TZ, is_all_day)."""
+def _parse_ics_datetime(val: str, params: dict[str, str], *, local: bool = True) -> tuple[dt.datetime, bool]:
+    """Returns (timezone-aware datetime in LOCAL_TZ or in its own time zone, is_all_day)."""
     v = val.strip()
     if params.get("VALUE") == "DATE" or re.fullmatch(r"\d{8}", v):
         d = dt.datetime.strptime(v[:8], "%Y%m%d").date()
@@ -89,11 +90,12 @@ def _parse_ics_datetime(val: str, params: dict[str, str]) -> tuple[dt.datetime, 
 
     if v.endswith("Z"):
         parsed = dt.datetime.strptime(v[:15], "%Y%m%dT%H%M%S").replace(tzinfo=dt.timezone.utc)
-        return parsed.astimezone(LOCAL_TZ), False
+        return (parsed.astimezone(LOCAL_TZ) if local else parsed), False
 
     clean = v[:15] if len(v) >= 15 else v
     fmt = "%Y%m%dT%H%M%S" if len(clean) == 15 else "%Y%m%dT%H%M"
-    return dt.datetime.strptime(clean, fmt).replace(tzinfo=tz).astimezone(LOCAL_TZ), False
+    parsed = dt.datetime.strptime(clean, fmt).replace(tzinfo=tz)
+    return (parsed.astimezone(LOCAL_TZ) if local else parsed), False
 
 
 def _parse_rrule_parts(rrule_str: str) -> dict[str, str]:
@@ -117,67 +119,113 @@ def _parse_until(raw: str | None) -> dt.datetime | None:
         return None
 
 
-def _in_window(start: dt.datetime, duration: dt.timedelta, win_start: dt.datetime, win_end: dt.datetime, exdates: set[str]) -> bool:
-    return start.strftime("%Y-%m-%d") not in exdates and start + duration >= win_start and start <= win_end
+_BYDAY_RE = re.compile(r"([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)")
+_MAX_PERIODS = 40_000  # a daily event since 1920
 
 
-def _expand_weekly_byday(
-    start_dt: dt.datetime,
-    duration: dt.timedelta,
-    interval: int,
-    count_limit: int,
-    until_dt: dt.datetime | None,
-    byday: list[int],
-    win_start: dt.datetime,
-    win_end: dt.datetime,
-    exdates: set[str],
-) -> list[tuple[dt.datetime, dt.datetime]]:
-    results: list[tuple[dt.datetime, dt.datetime]] = []
-    base_monday = start_dt - dt.timedelta(days=start_dt.weekday())
-    emitted = 0
-    for week_idx in range(400):
-        if emitted >= count_limit:
-            break
-        try:
-            week_start = base_monday + dt.timedelta(weeks=week_idx * interval)
-        except OverflowError:
-            break
-        if week_start > win_end:
-            break
-        for wd in sorted(set(byday)):
-            cand = (week_start + dt.timedelta(days=wd)).replace(
-                hour=start_dt.hour,
-                minute=start_dt.minute,
-                second=start_dt.second,
-                tzinfo=start_dt.tzinfo,
-            )
-            if cand < start_dt:
-                continue
-            if until_dt and cand > until_dt:
-                return results
-            emitted += 1
-            if emitted > count_limit:
-                return results
-            if _in_window(cand, duration, win_start, win_end, exdates):
-                results.append((cand, cand + duration))
-    return results
+def _numbers(raw: str, limit: int) -> list[int]:
+    """The list of a rule part like BYMONTHDAY=1,-1."""
+    found = [int(n) for n in raw.split(",") if re.fullmatch(r"[+-]?\d{1,3}", n.strip())]
+    return [n for n in found if 0 < abs(n) <= limit]
 
 
-def _advance_occurrence(start_dt: dt.datetime, freq: str, step: int, interval: int) -> dt.datetime | None:
-    try:
-        if freq == "DAILY":
-            return start_dt + dt.timedelta(days=step * interval)
-        if freq == "WEEKLY":
-            return start_dt + dt.timedelta(weeks=step * interval)
-        if freq == "MONTHLY":
-            total_m = (start_dt.year * 12 + (start_dt.month - 1)) + step * interval
-            ny, nm = divmod(total_m, 12)
-            return start_dt.replace(year=ny, month=nm + 1)
-        if freq == "YEARLY":
-            return start_dt.replace(year=start_dt.year + step * interval)
-    except (OverflowError, ValueError):
-        return None
-    return None
+def _month_days(year: int, month: int) -> list[dt.date]:
+    return [dt.date(year, month, d) for d in range(1, calendar.monthrange(year, month)[1] + 1)]
+
+
+def _pick_weekdays(days: list[dt.date], byday: list[tuple[int, int]]) -> list[dt.date]:
+    """`days` (a month or a year) reduced to rules like 2MO (second Monday), -1FR (last Friday) or TU (every)."""
+    picked: set[dt.date] = set()
+    for nth, weekday in byday:
+        matching = [d for d in days if d.weekday() == weekday]
+        if nth == 0:
+            picked.update(matching)
+        elif abs(nth) <= len(matching):
+            picked.add(matching[nth - 1 if nth > 0 else nth])
+    return sorted(picked)
+
+
+class _Rule:
+    """The parts of an RRULE that calendars use (RFC 5545, without BYWEEKNO, BYYEARDAY and times of day)."""
+
+    def __init__(self, text: str, start: dt.date) -> None:
+        parts = _parse_rrule_parts(text)
+        self.start = start
+        self.freq = parts.get("FREQ", "").upper()
+        self.interval = max(1, int(parts["INTERVAL"])) if parts.get("INTERVAL", "").isdigit() else 1
+        self.count = int(parts["COUNT"]) if parts.get("COUNT", "").isdigit() else 0
+        self.until = _parse_until(parts.get("UNTIL"))
+        self.byday = [(int(n or 0), _WEEKDAY_MAP[day]) for n, day in _BYDAY_RE.findall(parts.get("BYDAY", "").upper())]
+        self.monthdays = _numbers(parts.get("BYMONTHDAY", ""), 31)
+        self.months = sorted({m for m in _numbers(parts.get("BYMONTH", ""), 12) if m > 0})
+        self.setpos = _numbers(parts.get("BYSETPOS", ""), 366)
+        self.week_start = _WEEKDAY_MAP.get(parts.get("WKST", "MO").upper(), 0)
+
+    def _in_month(self, year: int, month: int) -> list[dt.date]:
+        days = _month_days(year, month)
+        if self.monthdays:
+            wanted = {n if n > 0 else len(days) + 1 + n for n in self.monthdays}
+            weekdays = {weekday for _nth, weekday in self.byday}
+            return [d for d in days if d.day in wanted and (not weekdays or d.weekday() in weekdays)]
+        if self.byday:
+            return _pick_weekdays(days, self.byday)
+        return [d for d in days if d.day == self.start.day]  # no 31st in this month: no event
+
+    def _period(self, index: int) -> list[dt.date]:
+        """All matching days of the period (day, week, month, year) number `index` after the start."""
+        step = index * self.interval
+        if self.freq == "DAILY":
+            day = self.start + dt.timedelta(days=step)
+            last = calendar.monthrange(day.year, day.month)[1]
+            fits = (not self.byday or day.weekday() in {w for _n, w in self.byday}) and \
+                (not self.monthdays or day.day in self.monthdays or day.day - last - 1 in self.monthdays)
+            days = [day] if fits else []
+        elif self.freq == "WEEKLY":
+            first = self.start - dt.timedelta(days=(self.start.weekday() - self.week_start) % 7) + dt.timedelta(weeks=step)
+            weekdays = {w for _n, w in self.byday} or {self.start.weekday()}
+            days = [d for d in (first + dt.timedelta(days=n) for n in range(7)) if d.weekday() in weekdays]
+        elif self.freq == "MONTHLY":
+            year, month = divmod(self.start.year * 12 + self.start.month - 1 + step, 12)
+            days = self._in_month(year, month + 1)
+        else:
+            year = self.start.year + step
+            if self.byday and not self.months and not self.monthdays:
+                days = _pick_weekdays([d for m in range(1, 13) for d in _month_days(year, m)], self.byday)
+            else:
+                months = self.months or (range(1, 13) if self.monthdays else [self.start.month])
+                days = [d for m in months for d in self._in_month(year, m)]
+        if self.months and self.freq != "YEARLY":
+            days = [d for d in days if d.month in self.months]
+        if self.setpos:
+            days = sorted({days[n - 1 if n > 0 else n] for n in self.setpos if abs(n) <= len(days)})
+        return days
+
+    def dates(self, not_before: dt.date, not_after: dt.date):
+        """Matching days in order. Days before `not_before` are skipped unless they have to be counted."""
+        first = 0
+        if not self.count and not_before > self.start:
+            length = {"DAILY": 1, "WEEKLY": 7, "MONTHLY": 31, "YEARLY": 366}[self.freq] * self.interval
+            first = max(0, (not_before - self.start).days // length - 1)
+        given = 0
+        for index in range(first, first + _MAX_PERIODS):
+            try:
+                days = self._period(index)
+            except (OverflowError, ValueError):  # past the year 9999
+                return
+            for day in days:
+                if day < self.start:
+                    continue
+                if day > not_after or (self.count and given >= self.count):
+                    return
+                given += 1
+                yield day
+            if not days and self._begins_after(index, not_after):
+                return
+
+    def _begins_after(self, index: int, day: dt.date) -> bool:
+        """Ends the search in rules that never match, like February 30th."""
+        shortest = {"DAILY": 1, "WEEKLY": 7, "MONTHLY": 28, "YEARLY": 365}[self.freq] * self.interval
+        return self.start + dt.timedelta(days=(index - 1) * shortest) > day
 
 
 def _expand_rrule(
@@ -188,38 +236,21 @@ def _expand_rrule(
     win_end: dt.datetime,
     exdates: set[str],
 ) -> list[tuple[dt.datetime, dt.datetime]]:
-    parts = _parse_rrule_parts(rrule_str)
-    freq = parts.get("FREQ", "").upper()
-    if freq not in ("DAILY", "WEEKLY", "MONTHLY", "YEARLY"):
+    """Occurrences inside the window. `start_dt` is in the time zone of the event: "every Monday" at
+    20:00 in New York is a Tuesday here."""
+    rule = _Rule(rrule_str, start_dt.date())
+    if rule.freq not in ("DAILY", "WEEKLY", "MONTHLY", "YEARLY"):
         return [(start_dt, end_dt)]
-
-    try:
-        interval = max(1, min(366, int(parts.get("INTERVAL", "1") or "1")))
-    except ValueError:
-        interval = 1
-    try:
-        count_limit = max(1, min(2000, int(parts["COUNT"]))) if parts.get("COUNT", "").isdigit() else 500
-    except ValueError:
-        count_limit = 500
-    until_dt = _parse_until(parts.get("UNTIL"))
     duration = max(dt.timedelta(0), end_dt - start_dt)
-
-    byday = sorted({_WEEKDAY_MAP[d.strip()[-2:]] for d in parts.get("BYDAY", "").split(",") if d.strip()[-2:] in _WEEKDAY_MAP})
-    if freq == "WEEKLY" and byday:
-        return _expand_weekly_byday(start_dt, duration, interval, count_limit, until_dt, byday, win_start, win_end, exdates)
-
+    margin = dt.timedelta(days=1)  # the window is in local time
     results: list[tuple[dt.datetime, dt.datetime]] = []
-    emitted = 0
-    for step in range(0, 601):
-        cur = start_dt if step == 0 else _advance_occurrence(start_dt, freq, step, interval)
-        if cur is None:
-            # Skip non-existent calendar dates (e.g. Feb 31 / Feb 29 in non-leap years) without duplicating prior dates
-            continue
-        if cur > win_end or (until_dt and cur > until_dt) or emitted >= count_limit:
+    for day in rule.dates((win_start - duration - margin).date(), (win_end + margin).date()):
+        begin = dt.datetime.combine(day, start_dt.time(), tzinfo=start_dt.tzinfo)
+        if rule.until and begin > rule.until:
             break
-        emitted += 1
-        if _in_window(cur, duration, win_start, win_end, exdates):
-            results.append((cur, cur + duration))
+        local, local_end = begin.astimezone(LOCAL_TZ), (begin + duration).astimezone(LOCAL_TZ)
+        if local.strftime("%Y-%m-%d") not in exdates and local_end >= win_start and local <= win_end:
+            results.append((local, local_end))
     return results
 
 
@@ -279,6 +310,7 @@ def _build_event_from_props(
     account: dict,
     win_start: dt.datetime,
     win_end: dt.datetime,
+    moved: dict[str, set[str]] | None = None,
 ) -> list[dict]:
     fields = {"summary": "(No title)", "description": "", "location": "", "url": "", "uid": "", "status": "CONFIRMED", "rrule": ""}
     dtstart_tuple = None
@@ -300,12 +332,12 @@ def _build_event_from_props(
             fields["rrule"] = val.strip()
         elif name == "DTSTART":
             try:
-                dtstart_tuple = _parse_ics_datetime(val, params)
+                dtstart_tuple = _parse_ics_datetime(val, params, local=False)
             except Exception:
                 pass
         elif name == "DTEND":
             try:
-                dtend_tuple = _parse_ics_datetime(val, params)
+                dtend_tuple = _parse_ics_datetime(val, params, local=False)
             except Exception:
                 pass
         elif name == "EXDATE":
@@ -326,7 +358,11 @@ def _build_event_from_props(
         if match:
             url = sanitize_event_url(match.group(0))
 
-    occurrences = _expand_rrule(fields["rrule"], start_dt, end_dt, win_start, win_end, exdates) if fields["rrule"] else [(start_dt, end_dt)]
+    if fields["rrule"]:
+        exdates |= (moved or {}).get(fields["uid"], set())
+        occurrences = _expand_rrule(fields["rrule"], start_dt, end_dt, win_start, win_end, exdates)
+    else:
+        occurrences = [(start_dt.astimezone(LOCAL_TZ), end_dt.astimezone(LOCAL_TZ))]
     out: list[dict] = []
     for occ_start, occ_end in occurrences:
         if occ_end < win_start or occ_start > win_end:
@@ -348,24 +384,37 @@ def _build_event_from_props(
     return out
 
 
-def parse_ics_events(raw_ics: str, account: dict, win_start: dt.datetime, win_end: dt.datetime) -> list[dict]:
-    in_event = False
-    cur_props: list[tuple[str, dict[str, str], str]] = []
-    events: list[dict] = []
+def _moved_occurrences(events: list[list[tuple[str, dict[str, str], str]]]) -> dict[str, set[str]]:
+    """uid -> days whose occurrence was changed or cancelled: that one is an event of its own."""
+    moved: dict[str, set[str]] = {}
+    for props in events:
+        uid = next((val.strip() for name, _params, val in props if name == "UID"), "")
+        for name, params, val in props:
+            if name == "RECURRENCE-ID" and uid:
+                try:
+                    moved.setdefault(uid, set()).add(_parse_ics_datetime(val, params)[0].strftime("%Y-%m-%d"))
+                except ValueError:
+                    pass
+    return moved
 
+
+def parse_ics_events(raw_ics: str, account: dict, win_start: dt.datetime, win_end: dt.datetime) -> list[dict]:
+    found: list[list[tuple[str, dict[str, str], str]]] = []
+    # Alarms and other blocks inside an event have descriptions and times of their own.
+    blocks: list[str] = []
     for line in _unfold_ics(raw_ics):
-        upper = line.strip().upper()
-        if upper == "BEGIN:VEVENT":
-            in_event = True
-            cur_props = []
-        elif upper == "END:VEVENT":
-            in_event = False
-            events.extend(_build_event_from_props(cur_props, account, win_start, win_end))
-        elif in_event:
-            name, params, val = _parse_ics_prop(line)
-            if name:
-                cur_props.append((name, params, val))
-    return events
+        name, params, val = _parse_ics_prop(line)
+        if name == "BEGIN":
+            blocks.append(val.strip().upper())
+            if blocks[-1] == "VEVENT":
+                found.append([])
+        elif name == "END":
+            if blocks:
+                blocks.pop()
+        elif name and blocks and blocks[-1] == "VEVENT":
+            found[-1].append((name, params, val))
+    moved = _moved_occurrences(found)
+    return [event for props in found for event in _build_event_from_props(props, account, win_start, win_end, moved)]
 
 
 def add_local_event(ics_path: Path, title: str, date_str: str, start_time: str = "", end_time: str = "", location: str = "") -> None:

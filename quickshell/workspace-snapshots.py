@@ -70,6 +70,16 @@ TERMINAL_HELPER_COMMS = {
 }
 NAUTILUS_CLASSES = {"org.gnome.nautilus", "nautilus"}
 
+# Only these start again with a saved terminal; anything else (git push, rsync --delete, a login with a
+# password in it) opens just the folder. Editors get their files back, no program gets its options back.
+EDITORS = {"nvim", "vim", "vi", "hx", "helix", "nano", "micro", "kak"}
+RESTARTABLE = EDITORS | {
+    "agy", "claude", "codex", "gemini", "opencode",
+    "btop", "htop", "top", "nvtop", "bottom", "btm", "ncdu", "cava",
+    "lazygit", "lazydocker", "tig", "yazi", "ranger", "lf", "nnn", "mc", "ncspot",
+}
+INTERPRETERS = re.compile(r"(python[\d.]*|node|perl|ruby|bash|sh)$")
+
 
 # ---------------------------------------------------------------------------
 # Process, D-Bus & .desktop introspection
@@ -199,6 +209,43 @@ def _desktop_exec_for_class(cls: str) -> list[str]:
     return fallback
 
 
+def _restartable(args: list[str], cwd: str) -> list[str]:
+    """The part of a terminal command that may run again by itself, [] if it must not."""
+    if len(args) > 1 and INTERPRETERS.match(Path(args[0]).name):
+        args = args[1:]  # a script like ranger shows up as "python3 /usr/bin/ranger"
+    name = Path(args[0]).name if args else ""
+    if name not in RESTARTABLE:
+        return []
+    if name not in EDITORS:
+        return [name]
+    files = [a for a in args[1:] if not a.startswith(("-", "+")) and os.path.isfile(os.path.join(cwd or str(qc.HOME), a))]
+    return [name, *files[:12]]
+
+
+def _in_shell(program: list[str], shell_bin: str) -> list[str]:
+    """Runs `program` in an interactive shell: PATH and aliases load, and leaving it ends up in the shell."""
+    quoted = " ".join(shlex.quote(a) for a in program)
+    return [shell_bin, "-ic", f"{quoted}; exec {shlex.quote(shell_bin)}"]
+
+
+def _clean_window(win: dict) -> dict:
+    """Layouts saved by older versions hold the full command of a terminal and its title."""
+    win = {k: v for k, v in win.items() if k != "title"}
+    cmd = win.get("cmd")
+    if not isinstance(cmd, list) or str(win.get("class") or "").lower() not in TERMINAL_CLASSES or "-ic" not in cmd:
+        return win
+    at = cmd.index("-ic")
+    try:
+        old = shlex.split(str(cmd[at + 1]).rsplit("; exec ", 1)[0])
+    except (IndexError, ValueError):
+        old = []
+    program = _restartable(old, str(win.get("cwd") or ""))
+    win["cmd"] = cmd[:at - 1] + (_in_shell(program, str(cmd[at - 1])) if program else [])
+    if not program:
+        win["label"] = str(cmd[0]) + (f" ({_short_path(str(win['cwd']))})" if win.get("cwd") else "")
+    return win
+
+
 def _resolve_terminal(
     pid: int,
     cls: str,
@@ -243,7 +290,7 @@ def _resolve_terminal(
                 cwd = g_cwd
             g_cmd = _proc_cmdline(fg_child)
             if g_cmd:
-                fg_cmd = g_cmd[:12]
+                fg_cmd = g_cmd
     else:
         # Direct command launched inside terminal without an intermediate shell
         for child in children_map.get(pid, []):
@@ -255,7 +302,7 @@ def _resolve_terminal(
                 cwd = c_cwd
             c_cmd = _proc_cmdline(child)
             if c_cmd:
-                fg_cmd = c_cmd[:12]
+                fg_cmd = c_cmd
                 break
 
     # Fallback to explicit directory in title or terminal process cwd
@@ -277,13 +324,10 @@ def _resolve_terminal(
             cmd += ["--directory", cwd]
         elif binary == "alacritty":
             cmd += ["--working-directory", cwd]
-    if fg_cmd:
-        # Launch via interactive shell so user PATH/aliases load AND exiting the app drops cleanly into the shell
-        quoted_fg = " ".join(shlex.quote(a) for a in fg_cmd)
-        cmd += [shell_bin, "-ic", f"{quoted_fg}; exec {shlex.quote(shell_bin)}"]
-
-    prog_name = Path(fg_cmd[0]).name if fg_cmd else ""
-    label = f"{binary} · {prog_name}" if prog_name else binary
+    program = _restartable(fg_cmd, cwd)
+    if program:
+        cmd += _in_shell(program, shell_bin)
+    label = f"{binary} · {program[0]}" if program else binary
     if cwd:
         label += f" ({_short_path(cwd)})"
     return cmd, cwd, label
@@ -374,7 +418,17 @@ def _resolve_launch(
 # ---------------------------------------------------------------------------
 def load_snapshots() -> list[dict]:
     data = qc.read_json(SNAPSHOTS_FILE, [])
-    return [s for s in data if isinstance(s, dict) and s.get("id")] if isinstance(data, list) else []
+    items = [s for s in data if isinstance(s, dict) and s.get("id")] if isinstance(data, list) else []
+    cleaned = [
+        {**s, "windows": [_clean_window(w) for w in s["windows"] if isinstance(w, dict)]} if isinstance(s.get("windows"), list) else s
+        for s in items
+    ]
+    if cleaned != items:
+        for old, new in zip(items, cleaned):
+            if old != new:
+                new["summary"] = " · ".join(dict.fromkeys(str(w.get("label") or "") for w in new["windows"]))[:140]
+        save_snapshots(cleaned)  # old commands may hold passwords: off the disk at once
+    return cleaned
 
 
 def save_snapshots(items: list[dict]) -> list[dict]:
@@ -434,7 +488,6 @@ def capture_windows(scope: str = "current") -> tuple[int, list[dict]]:
         captured.append({
             "class": cls,
             "initialClass": str(c.get("initialClass") or cls),
-            "title": str(c.get("title") or cls)[:120],
             "label": label[:64],
             "cmd": cmd,
             "cwd": cwd,
